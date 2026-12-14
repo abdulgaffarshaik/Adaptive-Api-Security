@@ -1,0 +1,71 @@
+<dashboard version="1.1">
+  <label>Adaptive API Security Monitoring Dashboard</label>
+  <row>
+    <panel>
+      <single>
+        <title>Total Security Events (24h)</title>
+        <search>
+          <query>index=adaptive_api_security logCategory="SECURITY_EVENT" | stats count</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Critical &amp; High Severity Threats</title>
+        <search>
+          <query>index=adaptive_api_security logCategory="SECURITY_EVENT" severity IN ("CRITICAL", "HIGH") | stats count</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Rate Limit / IP Blocks</title>
+        <search>
+          <query>index=adaptive_api_security eventType="RATE_LIMIT_EXCEEDED" | stats count</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Attack Vectors Breakdown</title>
+        <search>
+          <query>index=adaptive_api_security logCategory="SECURITY_EVENT" | stats count by eventType</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">pie</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Top Attacking Source IPs</title>
+        <search>
+          <query>index=adaptive_api_security logCategory="SECURITY_EVENT" severity IN ("MEDIUM", "HIGH", "CRITICAL") | stats count by sourceIp | sort -count | head 10</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <table>
+        <title>Recent Runtime Security Events</title>
+        <search>
+          <query>index=adaptive_api_security logCategory="SECURITY_EVENT" | table _time, severity, eventType, sourceIp, userId, requestMethod, requestPath, description | sort -_time | head 30</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+      </table>
+    </panel>
+  </row>
+</dashboard>
