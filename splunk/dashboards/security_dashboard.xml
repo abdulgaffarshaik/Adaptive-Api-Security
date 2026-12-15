@@ -6,7 +6,7 @@
         <title>Total Security Events (24h)</title>
         <search>
           <query>index=adaptive_api_security logCategory="SECURITY_EVENT" | stats count</query>
-          <earliest>-24h@h</earliest>
+          <earliest>-7d@h</earliest>
           <latest>now</latest>
         </search>
       </single>
@@ -16,7 +16,7 @@
         <title>Critical &amp; High Severity Threats</title>
         <search>
           <query>index=adaptive_api_security logCategory="SECURITY_EVENT" severity IN ("CRITICAL", "HIGH") | stats count</query>
-          <earliest>-24h@h</earliest>
+          <earliest>-7d@h</earliest>
           <latest>now</latest>
         </search>
       </single>
@@ -26,7 +26,7 @@
         <title>Rate Limit / IP Blocks</title>
         <search>
           <query>index=adaptive_api_security eventType="RATE_LIMIT_EXCEEDED" | stats count</query>
-          <earliest>-24h@h</earliest>
+          <earliest>-7d@h</earliest>
           <latest>now</latest>
         </search>
       </single>
@@ -38,7 +38,7 @@
         <title>Attack Vectors Breakdown</title>
         <search>
           <query>index=adaptive_api_security logCategory="SECURITY_EVENT" | stats count by eventType</query>
-          <earliest>-24h@h</earliest>
+          <earliest>-7d@h</earliest>
           <latest>now</latest>
         </search>
         <option name="charting.chart">pie</option>
@@ -49,7 +49,7 @@
         <title>Top Attacking Source IPs</title>
         <search>
           <query>index=adaptive_api_security logCategory="SECURITY_EVENT" severity IN ("MEDIUM", "HIGH", "CRITICAL") | stats count by sourceIp | sort -count | head 10</query>
-          <earliest>-24h@h</earliest>
+          <earliest>-7d@h</earliest>
           <latest>now</latest>
         </search>
         <option name="charting.chart">bar</option>
@@ -62,7 +62,7 @@
         <title>Recent Runtime Security Events</title>
         <search>
           <query>index=adaptive_api_security logCategory="SECURITY_EVENT" | table _time, severity, eventType, sourceIp, userId, requestMethod, requestPath, description | sort -_time | head 30</query>
-          <earliest>-24h@h</earliest>
+          <earliest>-7d@h</earliest>
           <latest>now</latest>
         </search>
       </table>
