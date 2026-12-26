@@ -20,9 +20,8 @@ const generateTempPassword = () => {
 const logAuditAction = async (connection, { adminUserId, targetUserId, actionType, details }) => {
   await connection.execute(
     `INSERT INTO SECURITY_AUDIT_LOGS (ADMIN_USER_ID, TARGET_USER_ID, ACTION_TYPE, DETAILS)
-     VALUES (:adminUserId, :targetUserId, :actionType, :details)`,
-    { adminUserId, targetUserId, actionType, details },
-    { autoCommit: true }
+     VALUES ($1, $2, $3, $4)`,
+    [adminUserId, targetUserId, actionType, details]
   );
 };
 
@@ -39,26 +38,26 @@ export const getSecurityOverview = async (req, res) => {
            FROM SECURITY_EVENTS e
            LEFT JOIN APP_USERS u ON u.USER_ID = e.USER_ID
            ORDER BY e.CREATED_AT DESC
-           FETCH FIRST 50 ROWS ONLY`
+           LIMIT 50`
         ),
         connection.execute(
-          `SELECT EVENT_TYPE, COUNT(*) AS CNT
+          `SELECT EVENT_TYPE, COUNT(*)::int AS CNT
            FROM SECURITY_EVENTS
            GROUP BY EVENT_TYPE
            ORDER BY CNT DESC`
         ),
         connection.execute(
-          `SELECT SEVERITY, COUNT(*) AS CNT
+          `SELECT SEVERITY, COUNT(*)::int AS CNT
            FROM SECURITY_EVENTS
            GROUP BY SEVERITY`
         ),
         connection.execute(
-          `SELECT SOURCE_IP, COUNT(*) AS CNT
+          `SELECT SOURCE_IP, COUNT(*)::int AS CNT
            FROM SECURITY_EVENTS
            WHERE SOURCE_IP IS NOT NULL AND SEVERITY IN ('HIGH', 'CRITICAL', 'MEDIUM')
            GROUP BY SOURCE_IP
            ORDER BY CNT DESC
-           FETCH FIRST 10 ROWS ONLY`
+           LIMIT 10`
         ),
         connection.execute(
           `SELECT BLOCK_ID, IP_ADDRESS, REASON, BLOCKED_UNTIL, CREATED_AT
@@ -67,7 +66,7 @@ export const getSecurityOverview = async (req, res) => {
            ORDER BY CREATED_AT DESC`
         ),
         connection.execute(
-          `SELECT COUNT(*) FROM APP_USERS WHERE LOWER(ACCOUNT_STATUS) = 'locked'`
+          `SELECT COUNT(*)::int FROM APP_USERS WHERE LOWER(ACCOUNT_STATUS) = 'locked'`
         ),
         connection.execute(
           `SELECT a.AUDIT_ID, a.ACTION_TYPE, a.DETAILS, a.CREATED_AT,
@@ -76,13 +75,13 @@ export const getSecurityOverview = async (req, res) => {
            LEFT JOIN APP_USERS adm ON adm.USER_ID = a.ADMIN_USER_ID
            LEFT JOIN APP_USERS tgt ON tgt.USER_ID = a.TARGET_USER_ID
            ORDER BY a.CREATED_AT DESC
-           FETCH FIRST 25 ROWS ONLY`
+           LIMIT 25`
         ),
         connection.execute(
           `SELECT PROFILE_KEY, ENTITY_TYPE, RISK_SCORE, TOTAL_REQUESTS, ANOMALY_COUNT, LAST_EVENT_TYPE, UPDATED_AT
            FROM BEHAVIOR_PROFILES
            ORDER BY RISK_SCORE DESC, UPDATED_AT DESC
-           FETCH FIRST 20 ROWS ONLY`
+           LIMIT 20`
         ),
       ]);
 
@@ -202,8 +201,8 @@ export const incidentResetUserPassword = async (req, res) => {
 
     connection = await getConnection();
     const userRes = await connection.execute(
-      `SELECT USERNAME, EMAIL, TOKEN_VERSION FROM APP_USERS WHERE USER_ID = :userId`,
-      { userId: targetUserId }
+      `SELECT USERNAME, EMAIL, TOKEN_VERSION FROM APP_USERS WHERE USER_ID = $1`,
+      [targetUserId]
     );
 
     if (userRes.rows.length === 0) {
@@ -216,15 +215,14 @@ export const incidentResetUserPassword = async (req, res) => {
 
     await connection.execute(
       `UPDATE APP_USERS
-       SET PASSWORD_HASH = :tempHash,
+       SET PASSWORD_HASH = $1,
            MUST_CHANGE_PASSWORD = 1,
-           TOKEN_VERSION = :nextTokenVersion,
+           TOKEN_VERSION = $2,
            ACCOUNT_STATUS = 'active',
            FAILED_LOGIN_ATTEMPTS = 0,
            LOCKED_UNTIL = NULL
-       WHERE USER_ID = :userId`,
-      { tempHash, nextTokenVersion, userId: targetUserId },
-      { autoCommit: true }
+       WHERE USER_ID = $3`,
+      [tempHash, nextTokenVersion, targetUserId]
     );
 
     await logAuditAction(connection, {
@@ -278,9 +276,8 @@ export const unlockUserAccount = async (req, res) => {
     await connection.execute(
       `UPDATE APP_USERS
        SET ACCOUNT_STATUS = 'active', FAILED_LOGIN_ATTEMPTS = 0, LOCKED_UNTIL = NULL
-       WHERE USER_ID = :userId`,
-      { userId: targetUserId },
-      { autoCommit: true }
+       WHERE USER_ID = $1`,
+      [targetUserId]
     );
 
     await logAuditAction(connection, {
@@ -311,9 +308,8 @@ export const suspendUserAccount = async (req, res) => {
     await connection.execute(
       `UPDATE APP_USERS
        SET ACCOUNT_STATUS = 'disabled', TOKEN_VERSION = TOKEN_VERSION + 1
-       WHERE USER_ID = :userId`,
-      { userId: targetUserId },
-      { autoCommit: true }
+       WHERE USER_ID = $1`,
+      [targetUserId]
     );
 
     await logAuditAction(connection, {
@@ -343,9 +339,8 @@ export const unblockIpAddress = async (req, res) => {
     const ip = decodeURIComponent(req.params.ip);
     connection = await getConnection();
     await connection.execute(
-      `DELETE FROM BLOCKED_IPS WHERE IP_ADDRESS = :ip`,
-      { ip },
-      { autoCommit: true }
+      `DELETE FROM BLOCKED_IPS WHERE IP_ADDRESS = $1`,
+      [ip]
     );
     resetRateLimitForIp(ip);
     await resetIpBehaviorRisk(ip);

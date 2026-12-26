@@ -41,8 +41,8 @@ export const getProfile = async (req, res) => {
     const result = await connection.execute(
       `SELECT PROFILE_ID, USER_ID, FULL_NAME, BIO, CREATED_AT
        FROM USER_PROFILES
-       WHERE USER_ID = :userId`,
-      { userId: requestedUserId }
+       WHERE USER_ID = $1`,
+      [requestedUserId]
     );
 
     if (result.rows.length === 0) {
@@ -113,14 +113,13 @@ export const updateProfile = async (req, res) => {
     connection = await getConnection();
     await connection.execute(
       `UPDATE USER_PROFILES
-       SET FULL_NAME = :fullName, BIO = :bio
-       WHERE USER_ID = :userId`,
-      {
-        fullName: fullName.trim().slice(0, 120),
-        bio: typeof bio === "string" ? bio.trim().slice(0, 500) : "",
-        userId: requestedUserId,
-      },
-      { autoCommit: true }
+       SET FULL_NAME = $1, BIO = $2
+       WHERE USER_ID = $3`,
+      [
+        fullName.trim().slice(0, 120),
+        typeof bio === "string" ? bio.trim().slice(0, 500) : "",
+        requestedUserId,
+      ]
     );
 
     return res.status(200).json({ success: true, message: "Profile updated successfully." });

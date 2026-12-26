@@ -44,27 +44,22 @@ const persistBehaviorProfile = async (state) => {
   try {
     connection = await getConnection();
     await connection.execute(
-      `MERGE INTO BEHAVIOR_PROFILES b
-       USING (SELECT :profileKey AS PROFILE_KEY FROM DUAL) src
-       ON (b.PROFILE_KEY = src.PROFILE_KEY)
-       WHEN MATCHED THEN
-         UPDATE SET RISK_SCORE = :riskScore,
-                    TOTAL_REQUESTS = :totalRequests,
-                    ANOMALY_COUNT = :anomalyCount,
-                    LAST_EVENT_TYPE = :lastEventType,
-                    UPDATED_AT = CURRENT_TIMESTAMP
-       WHEN NOT MATCHED THEN
-         INSERT (PROFILE_KEY, ENTITY_TYPE, RISK_SCORE, TOTAL_REQUESTS, ANOMALY_COUNT, LAST_EVENT_TYPE)
-         VALUES (:profileKey, :entityType, :riskScore, :totalRequests, :anomalyCount, :lastEventType)`,
-      {
-        profileKey: state.key,
-        entityType: state.entityType,
-        riskScore: state.riskScore,
-        totalRequests: state.totalRequests,
-        anomalyCount: state.anomalyCount,
-        lastEventType: state.lastEventType,
-      },
-      { autoCommit: true }
+      `INSERT INTO BEHAVIOR_PROFILES (PROFILE_KEY, ENTITY_TYPE, RISK_SCORE, TOTAL_REQUESTS, ANOMALY_COUNT, LAST_EVENT_TYPE, UPDATED_AT)
+       VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
+       ON CONFLICT (PROFILE_KEY) DO UPDATE SET
+         RISK_SCORE = EXCLUDED.RISK_SCORE,
+         TOTAL_REQUESTS = EXCLUDED.TOTAL_REQUESTS,
+         ANOMALY_COUNT = EXCLUDED.ANOMALY_COUNT,
+         LAST_EVENT_TYPE = EXCLUDED.LAST_EVENT_TYPE,
+         UPDATED_AT = CURRENT_TIMESTAMP`,
+      [
+        state.key,
+        state.entityType,
+        state.riskScore,
+        state.totalRequests,
+        state.anomalyCount,
+        state.lastEventType,
+      ]
     );
   } catch (err) {
     console.error("Failed to persist behavior profile:", err.message);

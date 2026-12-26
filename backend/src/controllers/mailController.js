@@ -7,10 +7,10 @@ export const getMyInbox = async (req, res) => {
     const result = await connection.execute(
       `SELECT MAIL_ID, RECIPIENT_EMAIL, SENDER_EMAIL, CATEGORY, SUBJECT, BODY, IS_READ, CREATED_AT
        FROM COMPANY_EMAILS
-       WHERE RECIPIENT_USER_ID = :userId
+       WHERE RECIPIENT_USER_ID = $1
        ORDER BY CREATED_AT DESC
-       FETCH FIRST 50 ROWS ONLY`,
-      { userId: req.user.userId }
+       LIMIT 50`,
+      [req.user.userId]
     );
 
     const emails = result.rows.map((r) => ({
@@ -45,9 +45,8 @@ export const markMailAsRead = async (req, res) => {
     await connection.execute(
       `UPDATE COMPANY_EMAILS
        SET IS_READ = 1
-       WHERE MAIL_ID = :mailId AND RECIPIENT_USER_ID = :userId`,
-      { mailId, userId: req.user.userId },
-      { autoCommit: true }
+       WHERE MAIL_ID = $1 AND RECIPIENT_USER_ID = $2`,
+      [mailId, req.user.userId]
     );
 
     return res.status(200).json({ success: true, message: "Marked as read." });

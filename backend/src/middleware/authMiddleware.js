@@ -49,8 +49,8 @@ export const authenticateToken = async (req, res, next) => {
     const result = await connection.execute(
       `SELECT ACCOUNT_STATUS, TOKEN_VERSION, MUST_CHANGE_PASSWORD, ROLE, USERNAME
        FROM APP_USERS
-       WHERE USER_ID = :userId`,
-      { userId: decoded.userId }
+       WHERE USER_ID = $1`,
+      [decoded.userId]
     );
 
     if (result.rows.length === 0) {

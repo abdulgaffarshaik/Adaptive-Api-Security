@@ -1,4 +1,3 @@
-import oracledb from "oracledb";
 import nodemailer from "nodemailer";
 import { getConnection } from "../config/db.js";
 import { logger } from "../logging/logger.js";
@@ -39,8 +38,8 @@ export const dispatchEmail = async ({
     connection = await getConnection();
     if (!resolvedUserId && to) {
       const uRes = await connection.execute(
-        `SELECT USER_ID FROM APP_USERS WHERE LOWER(EMAIL) = LOWER(:email)`,
-        { email: to }
+        `SELECT USER_ID FROM APP_USERS WHERE LOWER(EMAIL) = LOWER($1)`,
+        [to]
       );
       if (uRes.rows.length > 0) {
         resolvedUserId = uRes.rows[0][0];
@@ -51,20 +50,18 @@ export const dispatchEmail = async ({
       `INSERT INTO COMPANY_EMAILS (
          RECIPIENT_USER_ID, RECIPIENT_EMAIL, SENDER_EMAIL, CATEGORY, SUBJECT, BODY
        )
-       VALUES (:recipientUserId, :toEmail, :senderEmail, :category, :subject, :body)
-       RETURNING MAIL_ID INTO :mailId`,
-      {
-        recipientUserId: resolvedUserId,
-        toEmail: to,
-        senderEmail: sender,
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING MAIL_ID`,
+      [
+        resolvedUserId,
+        to,
+        sender,
         category,
-        subject: subject.slice(0, 255),
-        body: text.slice(0, 2000),
-        mailId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-      },
-      { autoCommit: true }
+        subject.slice(0, 255),
+        text.slice(0, 2000),
+      ]
     );
-    mailId = insRes.outBinds?.mailId?.[0] ?? null;
+    mailId = insRes.rows[0]?.[0] ?? null;
   } catch (err) {
     logger.error("company_email_db_failed", { error: err.message });
   } finally {

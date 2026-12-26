@@ -19,17 +19,12 @@ export const blockIpAddress = async (ipAddress, reason, minutes = BLOCK_MINUTES)
   try {
     connection = await getConnection();
     await connection.execute(
-      `MERGE INTO BLOCKED_IPS b
-       USING (SELECT :ip AS IP_ADDRESS FROM DUAL) src
-       ON (b.IP_ADDRESS = src.IP_ADDRESS)
-       WHEN MATCHED THEN
-         UPDATE SET REASON = :reason,
-                    BLOCKED_UNTIL = CURRENT_TIMESTAMP + NUMTODSINTERVAL(:mins, 'MINUTE')
-       WHEN NOT MATCHED THEN
-         INSERT (IP_ADDRESS, REASON, BLOCKED_UNTIL)
-         VALUES (:ip, :reason, CURRENT_TIMESTAMP + NUMTODSINTERVAL(:mins, 'MINUTE'))`,
-      { ip: ipAddress, reason, mins: minutes },
-      { autoCommit: true }
+      `INSERT INTO BLOCKED_IPS (IP_ADDRESS, REASON, BLOCKED_UNTIL)
+       VALUES ($1, $2, NOW() + ($3 * INTERVAL '1 minute'))
+       ON CONFLICT (IP_ADDRESS) DO UPDATE SET
+         REASON = EXCLUDED.REASON,
+         BLOCKED_UNTIL = EXCLUDED.BLOCKED_UNTIL`,
+      [ipAddress, reason, minutes]
     );
   } catch (err) {
     console.error("Failed to persist blocked IP:", err.message);
@@ -45,9 +40,9 @@ const isIpBlockedInDb = async (ipAddress) => {
     const result = await connection.execute(
       `SELECT REASON, BLOCKED_UNTIL
        FROM BLOCKED_IPS
-       WHERE IP_ADDRESS = :ip
+       WHERE IP_ADDRESS = $1
          AND (BLOCKED_UNTIL IS NULL OR BLOCKED_UNTIL > CURRENT_TIMESTAMP)`,
-      { ip: ipAddress }
+      [ipAddress]
     );
     if (result.rows.length > 0) {
       return { blocked: true, reason: result.rows[0][0], blockedUntil: result.rows[0][1] };
@@ -69,8 +64,8 @@ const isAdminLoginAttempt = async (req) => {
   try {
     connection = await getConnection();
     const res = await connection.execute(
-      `SELECT ROLE FROM APP_USERS WHERE EMAIL = :email`,
-      { email }
+      `SELECT ROLE FROM APP_USERS WHERE EMAIL = $1`,
+      [email]
     );
     return res.rows.length > 0 && String(res.rows[0][0]).toLowerCase() === "admin";
   } catch {
@@ -97,8 +92,8 @@ const isInnocentActiveUserRequest = async (req) => {
     });
     connection = await getConnection();
     const res = await connection.execute(
-      `SELECT ACCOUNT_STATUS, TOKEN_VERSION FROM APP_USERS WHERE USER_ID = :userId`,
-      { userId: decoded.userId }
+      `SELECT ACCOUNT_STATUS, TOKEN_VERSION FROM APP_USERS WHERE USER_ID = $1`,
+      [decoded.userId]
     );
     if (res.rows.length === 0) return false;
     const [status, tokenVer] = res.rows[0];
@@ -131,8 +126,8 @@ const canBypassForBruteForceRecovery = async (req, sourceIp, dbReason) => {
   try {
     connection = await getConnection();
     const userRes = await connection.execute(
-      `SELECT ACCOUNT_STATUS FROM APP_USERS WHERE LOWER(EMAIL) = LOWER(:email)`,
-      { email }
+      `SELECT ACCOUNT_STATUS FROM APP_USERS WHERE LOWER(EMAIL) = LOWER($1)`,
+      [email]
     );
     if (userRes.rows.length === 0 || String(userRes.rows[0][0]).toLowerCase() !== "locked") {
       return false;
@@ -140,11 +135,11 @@ const canBypassForBruteForceRecovery = async (req, sourceIp, dbReason) => {
     const evRes = await connection.execute(
       `SELECT EVENT_TYPE, DESCRIPTION
        FROM SECURITY_EVENTS
-       WHERE SOURCE_IP = :ip
+       WHERE SOURCE_IP = $1
          AND EVENT_TYPE NOT IN ('SPLUNK_WEBHOOK_MITIGATION', 'HTTP_REQUEST')
        ORDER BY EVENT_ID DESC
-       FETCH FIRST 1 ROWS ONLY`,
-      { ip: sourceIp }
+       LIMIT 1`,
+      [sourceIp]
     );
     if (evRes.rows.length === 0) return false;
     const [lastType, lastDesc] = evRes.rows[0];

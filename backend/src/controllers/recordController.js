@@ -1,4 +1,3 @@
-import oracledb from "oracledb";
 import { getConnection } from "../config/db.js";
 import { getClientIp } from "../logging/logger.js";
 import { logSecurityEvent } from "../services/securityEventService.js";
@@ -11,20 +10,20 @@ export const listRecords = async (req, res) => {
     const category = typeof req.query.category === "string" ? req.query.category.trim().toUpperCase() : "";
 
     connection = await getConnection();
-    const binds = {};
+    const binds = [];
     const conditions = [];
 
     if (!isAdmin) {
-      conditions.push("r.OWNER_USER_ID = :userId");
-      binds.userId = req.user.userId;
+      binds.push(req.user.userId);
+      conditions.push(`r.OWNER_USER_ID = $${binds.length}`);
     }
     if (search) {
-      conditions.push("(LOWER(r.TITLE) LIKE :search OR LOWER(r.CONTENT) LIKE :search)");
-      binds.search = `%${search}%`;
+      binds.push(`%${search}%`);
+      conditions.push(`(LOWER(r.TITLE) LIKE $${binds.length} OR LOWER(r.CONTENT) LIKE $${binds.length})`);
     }
     if (category && category !== "ALL") {
-      conditions.push("UPPER(r.CATEGORY) = :category");
-      binds.category = category;
+      binds.push(category);
+      conditions.push(`UPPER(r.CATEGORY) = $${binds.length}`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -70,8 +69,8 @@ export const getRecordById = async (req, res) => {
     connection = await getConnection();
     const result = await connection.execute(
       `SELECT RECORD_ID, OWNER_USER_ID, TITLE, CATEGORY, CONTENT, SENSITIVITY, CREATED_AT, UPDATED_AT
-       FROM API_RECORDS WHERE RECORD_ID = :recordId`,
-      { recordId }
+       FROM API_RECORDS WHERE RECORD_ID = $1`,
+      [recordId]
     );
 
     if (result.rows.length === 0) {
@@ -127,23 +126,21 @@ export const createRecord = async (req, res) => {
     connection = await getConnection();
     const result = await connection.execute(
       `INSERT INTO API_RECORDS (OWNER_USER_ID, TITLE, CATEGORY, CONTENT, SENSITIVITY)
-       VALUES (:ownerUserId, :title, :category, :content, :sensitivity)
-       RETURNING RECORD_ID INTO :recordId`,
-      {
-        ownerUserId: req.user.userId,
-        title: title.trim(),
-        category: String(category).trim().toUpperCase().slice(0, 60) || "GENERAL",
-        content: content.trim(),
-        sensitivity: normSens,
-        recordId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-      },
-      { autoCommit: true }
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING RECORD_ID`,
+      [
+        req.user.userId,
+        title.trim(),
+        String(category).trim().toUpperCase().slice(0, 60) || "GENERAL",
+        content.trim(),
+        normSens,
+      ]
     );
 
     return res.status(201).json({
       success: true,
       message: "Record created.",
-      recordId: result.outBinds.recordId[0],
+      recordId: result.rows[0][0],
     });
   } catch (err) {
     console.error("Create record error:", err.message);
@@ -163,8 +160,8 @@ export const deleteRecord = async (req, res) => {
 
     connection = await getConnection();
     const check = await connection.execute(
-      `SELECT OWNER_USER_ID FROM API_RECORDS WHERE RECORD_ID = :recordId`,
-      { recordId }
+      `SELECT OWNER_USER_ID FROM API_RECORDS WHERE RECORD_ID = $1`,
+      [recordId]
     );
     if (check.rows.length === 0) {
       return res.status(404).json({ success: false, message: "Record not found." });
@@ -190,9 +187,8 @@ export const deleteRecord = async (req, res) => {
     }
 
     await connection.execute(
-      `DELETE FROM API_RECORDS WHERE RECORD_ID = :recordId`,
-      { recordId },
-      { autoCommit: true }
+      `DELETE FROM API_RECORDS WHERE RECORD_ID = $1`,
+      [recordId]
     );
     return res.status(200).json({ success: true, message: "Record deleted." });
   } catch (err) {

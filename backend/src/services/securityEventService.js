@@ -1,4 +1,3 @@
-import oracledb from "oracledb";
 import { getConnection } from "../config/db.js";
 import { logger, sendToSplunkHec } from "../logging/logger.js";
 import {
@@ -51,38 +50,27 @@ export const logSecurityEvent = async ({
         SOURCE_IP,
         DESCRIPTION
       )
-      VALUES (
-        :userId,
-        :eventType,
-        :severity,
-        :requestMethod,
-        :requestPath,
-        :sourceIp,
-        :description
-      )
-      RETURNING EVENT_ID INTO :eventId`,
-      {
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING EVENT_ID`,
+      [
         userId,
         eventType,
-        severity: normalizedSeverity,
+        normalizedSeverity,
         requestMethod,
         requestPath,
         sourceIp,
         description,
-        eventId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-      },
-      { autoCommit: true }
+      ]
     );
-    insertedEventId = res.outBinds?.eventId?.[0] ?? null;
+    insertedEventId = res.rows[0]?.[0] ?? null;
 
     // If attack was performed by an authenticated user (e.g. user105), suspend ONLY the attacker
     if (ATTACK_EVENT_TYPES.has(eventType) && userId && Number(userId) !== Number(targetUserId)) {
       const suspendRes = await connection.execute(
         `UPDATE APP_USERS
          SET ACCOUNT_STATUS = 'disabled', TOKEN_VERSION = TOKEN_VERSION + 1
-         WHERE USER_ID = :userId AND LOWER(ROLE) != 'admin'`,
-        { userId },
-        { autoCommit: true }
+         WHERE USER_ID = $1 AND LOWER(ROLE) != 'admin'`,
+        [userId]
       );
       if ((suspendRes.rowsAffected || 0) > 0) {
         notifyUserSessionTerminated(
@@ -95,8 +83,8 @@ export const logSecurityEvent = async ({
     // If this attack targeted a specific legitimate user (e.g. user104), email them without blocking them
     if (ATTACK_EVENT_TYPES.has(eventType) && targetUserId) {
       const targetRes = await connection.execute(
-        `SELECT USERNAME, EMAIL FROM APP_USERS WHERE USER_ID = :targetUserId`,
-        { targetUserId }
+        `SELECT USERNAME, EMAIL FROM APP_USERS WHERE USER_ID = $1`,
+        [targetUserId]
       );
       if (targetRes.rows.length > 0) {
         const [targetUsername, targetEmail] = targetRes.rows[0];

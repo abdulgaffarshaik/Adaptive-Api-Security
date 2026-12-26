@@ -5,8 +5,8 @@ const run = async () => {
   await connectDB();
   const connection = await getConnection();
   try {
-    const res = await connection.execute(`DELETE FROM BLOCKED_IPS`, {}, { autoCommit: true });
-    await connection.execute(`DELETE FROM BEHAVIOR_PROFILES`, {}, { autoCommit: true });
+    const res = await connection.execute(`DELETE FROM BLOCKED_IPS`);
+    await connection.execute(`DELETE FROM BEHAVIOR_PROFILES`);
     console.log(`Cleared ${res.rowsAffected ?? 0} blocked IP(s) and reset behavior profiles.`);
   } finally {
     await connection.close();

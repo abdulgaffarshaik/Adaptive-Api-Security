@@ -1,4 +1,3 @@
-import oracledb from "oracledb";
 import { getConnection } from "../config/db.js";
 import { getClientIp } from "../logging/logger.js";
 import { evaluateJavaScriptSolution, parseTestCases } from "../services/codeRunnerService.js";
@@ -19,8 +18,8 @@ const checkUsernameAccess = async (req, res, targetUsername) => {
   try {
     connection = await getConnection();
     const targetRes = await connection.execute(
-      `SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER(:username)`,
-      { username: targetUsername }
+      `SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER($1)`,
+      [targetUsername]
     );
     if (targetRes.rows.length > 0) {
       targetUserId = targetRes.rows[0][0];
@@ -70,8 +69,8 @@ export const getUserWorkspaceProfile = async (req, res) => {
       `SELECT u.USER_ID, u.USERNAME, u.EMAIL, u.ROLE, p.FULL_NAME, p.BIO, p.CREATED_AT
        FROM APP_USERS u
        LEFT JOIN USER_PROFILES p ON p.USER_ID = u.USER_ID
-       WHERE LOWER(u.USERNAME) = LOWER(:username)`,
-      { username: targetUsername }
+       WHERE LOWER(u.USERNAME) = LOWER($1)`,
+      [targetUsername]
     );
 
     if (result.rows.length === 0) {
@@ -106,14 +105,13 @@ export const updateUserWorkspaceProfile = async (req, res) => {
     connection = await getConnection();
     await connection.execute(
       `UPDATE USER_PROFILES
-       SET FULL_NAME = :fullName, BIO = :bio
-       WHERE USER_ID = (SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER(:username))`,
-      {
-        fullName: fullName.trim().slice(0, 120),
-        bio: typeof bio === "string" ? bio.trim().slice(0, 500) : "",
-        username: targetUsername,
-      },
-      { autoCommit: true }
+       SET FULL_NAME = $1, BIO = $2
+       WHERE USER_ID = (SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER($3))`,
+      [
+        fullName.trim().slice(0, 120),
+        typeof bio === "string" ? bio.trim().slice(0, 500) : "",
+        targetUsername,
+      ]
     );
 
     return res.status(200).json({ success: true, message: "Workspace profile updated." });
@@ -139,9 +137,9 @@ export const listUserSubmissions = async (req, res) => {
        FROM CODE_SUBMISSIONS s
        JOIN APP_USERS u ON u.USER_ID = s.USER_ID
        LEFT JOIN CODING_PROBLEMS p ON p.PROBLEM_ID = s.PROBLEM_ID
-       WHERE LOWER(u.USERNAME) = LOWER(:username)
+       WHERE LOWER(u.USERNAME) = LOWER($1)
        ORDER BY s.CREATED_AT DESC`,
-      { username: targetUsername }
+      [targetUsername]
     );
 
     const submissions = result.rows.map((r) => ({
@@ -179,8 +177,8 @@ export const createUserSubmission = async (req, res) => {
 
     connection = await getConnection();
     const probRes = await connection.execute(
-      `SELECT SLUG, TEST_CASES FROM CODING_PROBLEMS WHERE PROBLEM_ID = :problemId`,
-      { problemId: Number(problemId) }
+      `SELECT SLUG, TEST_CASES FROM CODING_PROBLEMS WHERE PROBLEM_ID = $1`,
+      [Number(problemId)]
     );
     if (probRes.rows.length === 0) {
       return res.status(404).json({
@@ -195,8 +193,8 @@ export const createUserSubmission = async (req, res) => {
     const dbStatus = evaluation.status === "ACCEPTED" ? "ACCEPTED" : "WRONG_ANSWER";
 
     const userRes = await connection.execute(
-      `SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER(:username)`,
-      { username: targetUsername }
+      `SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER($1)`,
+      [targetUsername]
     );
     if (userRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: "User not found." });
@@ -205,18 +203,16 @@ export const createUserSubmission = async (req, res) => {
 
     const result = await connection.execute(
       `INSERT INTO CODE_SUBMISSIONS (USER_ID, PROBLEM_ID, LANGUAGE, CODE, STATUS, NOTES)
-       VALUES (:userId, :problemId, :language, :code, :status, :notes)
-       RETURNING SUBMISSION_ID INTO :submissionId`,
-      {
-        userId: ownerUserId,
-        problemId: Number(problemId),
-        language: String(language).trim().toLowerCase().slice(0, 30),
-        code: code.trim(),
-        status: dbStatus,
-        notes: typeof notes === "string" ? notes.trim().slice(0, 500) : "",
-        submissionId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-      },
-      { autoCommit: true }
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING SUBMISSION_ID`,
+      [
+        ownerUserId,
+        Number(problemId),
+        String(language).trim().toLowerCase().slice(0, 30),
+        code.trim(),
+        dbStatus,
+        typeof notes === "string" ? notes.trim().slice(0, 500) : "",
+      ]
     );
 
     return res.status(201).json({
@@ -225,11 +221,11 @@ export const createUserSubmission = async (req, res) => {
         evaluation.status === "ACCEPTED"
           ? `Accepted! Passed ${evaluation.passedCount}/${evaluation.totalCount} test cases.`
           : `${evaluation.status}: Passed ${evaluation.passedCount}/${evaluation.totalCount} test cases.`,
-      submissionId: result.outBinds.submissionId[0],
+      submissionId: result.rows[0][0],
       evaluation,
     });
   } catch (err) {
-    if (err.errorNum === 2291) {
+    if (err.code === "23503") {
       return res.status(404).json({
         success: false,
         message: "Problem ID not found. Create a coding problem first via POST /api/problems.",
@@ -253,8 +249,8 @@ export const getSubmissionById = async (req, res) => {
     connection = await getConnection();
     const result = await connection.execute(
       `SELECT SUBMISSION_ID, USER_ID, PROBLEM_ID, LANGUAGE, CODE, STATUS, NOTES, CREATED_AT
-       FROM CODE_SUBMISSIONS WHERE SUBMISSION_ID = :submissionId`,
-      { submissionId }
+       FROM CODE_SUBMISSIONS WHERE SUBMISSION_ID = $1`,
+      [submissionId]
     );
 
     if (result.rows.length === 0) {

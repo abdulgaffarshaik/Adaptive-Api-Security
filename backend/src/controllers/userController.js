@@ -1,6 +1,5 @@
 import bcrypt from "bcrypt";
 import { getConnection } from "../config/db.js";
-import orcaledb from "oracledb";
 import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "../utils/passwordValidator.js";
 
 export const getUsers = async(req, res) =>{
@@ -57,27 +56,16 @@ export const createUser = async (req, res) =>{
         connection = await getConnection();
         const result = await connection.execute(
             `INSERT INTO APP_USERS (USERNAME, EMAIL, PASSWORD_HASH)
-            VALUES (:username, :email, :passwordHash)
-            RETURNING USER_ID INTO :userId`,
-            {
-                username: username.trim(),
-                email: email.trim().toLowerCase(),
-                passwordHash,
-                userId: {dir: orcaledb.BIND_OUT, type: orcaledb.NUMBER, },
-            },
-            {autoCommit: true}
+            VALUES ($1, $2, $3)
+            RETURNING USER_ID`,
+            [username.trim(), email.trim().toLowerCase(), passwordHash]
         );
-        const createdUserId = result.outBinds.userId[0];
+        const createdUserId = result.rows[0][0];
 
         await connection.execute(
             `INSERT INTO USER_PROFILES (USER_ID, FULL_NAME, BIO)
-             VALUES (:userId, :fullName, :bio)`,
-            {
-                userId: createdUserId,
-                fullName: username.trim(),
-                bio: "Registered API user profile",
-            },
-            { autoCommit: true }
+             VALUES ($1, $2, $3)`,
+            [createdUserId, username.trim(), "Registered API user profile"]
         );
 
         res.status(201).json({
@@ -87,7 +75,7 @@ export const createUser = async (req, res) =>{
         });
     }
     catch(e){
-        if(e.errorNum === 1){
+        if(e.code === "23505"){
             return res.status(409).json({
                 success: false,
                 message: "username or email already exists.",

@@ -60,8 +60,8 @@ export const loginUser = async (req, res) => {
       `SELECT USER_ID, USERNAME, EMAIL, PASSWORD_HASH, ROLE, ACCOUNT_STATUS,
               FAILED_LOGIN_ATTEMPTS, LOCKED_UNTIL, TOKEN_VERSION, MUST_CHANGE_PASSWORD
        FROM APP_USERS
-       WHERE EMAIL = :email`,
-      { email: normalizedEmail }
+       WHERE EMAIL = $1`,
+      [normalizedEmail]
     );
 
     if (result.rows.length === 0) {
@@ -100,9 +100,8 @@ export const loginUser = async (req, res) => {
       await connection.execute(
         `UPDATE APP_USERS
          SET ACCOUNT_STATUS = 'active', FAILED_LOGIN_ATTEMPTS = 0, LOCKED_UNTIL = NULL
-         WHERE USER_ID = :userId`,
-        { userId },
-        { autoCommit: true }
+         WHERE USER_ID = $1`,
+        [userId]
       );
       effectiveStatus = "active";
     }
@@ -138,12 +137,11 @@ export const loginUser = async (req, res) => {
       if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
         await connection.execute(
           `UPDATE APP_USERS
-           SET FAILED_LOGIN_ATTEMPTS = :attempts,
+           SET FAILED_LOGIN_ATTEMPTS = $1,
                ACCOUNT_STATUS = 'locked',
-               LOCKED_UNTIL = CURRENT_TIMESTAMP + NUMTODSINTERVAL(:mins, 'MINUTE')
-           WHERE USER_ID = :userId`,
-          { attempts: nextAttempts, mins: LOCK_DURATION_MINUTES, userId },
-          { autoCommit: true }
+               LOCKED_UNTIL = NOW() + ($2 * INTERVAL '1 minute')
+           WHERE USER_ID = $3`,
+          [nextAttempts, LOCK_DURATION_MINUTES, userId]
         );
 
         await blockIpAddress(
@@ -171,9 +169,8 @@ export const loginUser = async (req, res) => {
       }
 
       await connection.execute(
-        `UPDATE APP_USERS SET FAILED_LOGIN_ATTEMPTS = :attempts WHERE USER_ID = :userId`,
-        { attempts: nextAttempts, userId },
-        { autoCommit: true }
+        `UPDATE APP_USERS SET FAILED_LOGIN_ATTEMPTS = $1 WHERE USER_ID = $2`,
+        [nextAttempts, userId]
       );
 
       await logSecurityEvent({
@@ -196,9 +193,8 @@ export const loginUser = async (req, res) => {
     await connection.execute(
       `UPDATE APP_USERS
        SET FAILED_LOGIN_ATTEMPTS = 0, LOCKED_UNTIL = NULL
-       WHERE USER_ID = :userId`,
-      { userId },
-      { autoCommit: true }
+       WHERE USER_ID = $1`,
+      [userId]
     );
 
     const token = signUserToken({
@@ -265,8 +261,8 @@ export const changePassword = async (req, res) => {
     connection = await getConnection();
     const result = await connection.execute(
       `SELECT USERNAME, EMAIL, PASSWORD_HASH, ROLE, TOKEN_VERSION
-       FROM APP_USERS WHERE USER_ID = :userId`,
-      { userId }
+       FROM APP_USERS WHERE USER_ID = $1`,
+      [userId]
     );
 
     if (result.rows.length === 0) {
@@ -288,12 +284,11 @@ export const changePassword = async (req, res) => {
 
     await connection.execute(
       `UPDATE APP_USERS
-       SET PASSWORD_HASH = :newHash,
+       SET PASSWORD_HASH = $1,
            MUST_CHANGE_PASSWORD = 0,
-           TOKEN_VERSION = :nextTokenVersion
-       WHERE USER_ID = :userId`,
-      { newHash, nextTokenVersion, userId },
-      { autoCommit: true }
+           TOKEN_VERSION = $2
+       WHERE USER_ID = $3`,
+      [newHash, nextTokenVersion, userId]
     );
 
     await logSecurityEvent({
@@ -355,8 +350,8 @@ export const forgotPassword = async (req, res) => {
 
     connection = await getConnection();
     const result = await connection.execute(
-      `SELECT USER_ID, USERNAME, EMAIL FROM APP_USERS WHERE EMAIL = :email`,
-      { email }
+      `SELECT USER_ID, USERNAME, EMAIL FROM APP_USERS WHERE EMAIL = $1`,
+      [email]
     );
 
     if (result.rows.length > 0) {
@@ -410,8 +405,8 @@ export const resetPasswordWithOtp = async (req, res) => {
 
     connection = await getConnection();
     const statusRes = await connection.execute(
-      `SELECT ACCOUNT_STATUS FROM APP_USERS WHERE USER_ID = :userId`,
-      { userId: entry.userId }
+      `SELECT ACCOUNT_STATUS FROM APP_USERS WHERE USER_ID = $1`,
+      [entry.userId]
     );
     const wasLocked =
       statusRes.rows.length > 0 &&
@@ -419,24 +414,22 @@ export const resetPasswordWithOtp = async (req, res) => {
 
     await connection.execute(
       `UPDATE APP_USERS
-       SET PASSWORD_HASH = :newHash,
+       SET PASSWORD_HASH = $1,
            MUST_CHANGE_PASSWORD = 0,
            ACCOUNT_STATUS = 'active',
            FAILED_LOGIN_ATTEMPTS = 0,
            LOCKED_UNTIL = NULL,
            TOKEN_VERSION = TOKEN_VERSION + 1
-       WHERE USER_ID = :userId`,
-      { newHash: entry.newHash, userId: entry.userId },
-      { autoCommit: true }
+       WHERE USER_ID = $2`,
+      [entry.newHash, entry.userId]
     );
     const sourceIp = getClientIp(req);
     const reasonFilter = wasLocked
       ? `(LOWER(REASON) LIKE '%brute-force%' OR LOWER(REASON) LIKE '%brute_force%' OR LOWER(REASON) LIKE '%splunk alert%')`
       : `(LOWER(REASON) LIKE '%brute-force%' OR LOWER(REASON) LIKE '%brute_force%')`;
     const delRes = await connection.execute(
-      `DELETE FROM BLOCKED_IPS WHERE IP_ADDRESS = :ip AND ${reasonFilter}`,
-      { ip: sourceIp },
-      { autoCommit: true }
+      `DELETE FROM BLOCKED_IPS WHERE IP_ADDRESS = $1 AND ${reasonFilter}`,
+      [sourceIp]
     );
     resetRateLimitForIp(sourceIp);
     if ((delRes.rowsAffected || 0) > 0) {

@@ -1,4 +1,3 @@
-import oracledb from "oracledb";
 import { getConnection } from "../config/db.js";
 import { evaluateJavaScriptSolution, parseTestCases } from "../services/codeRunnerService.js";
 
@@ -10,16 +9,16 @@ export const listProblems = async (req, res) => {
       typeof req.query.difficulty === "string" ? req.query.difficulty.trim().toUpperCase() : "";
 
     connection = await getConnection();
-    const binds = {};
+    const binds = [];
     const conditions = [];
 
     if (search) {
-      conditions.push("(LOWER(TITLE) LIKE :search OR LOWER(DESCRIPTION) LIKE :search)");
-      binds.search = `%${search}%`;
+      binds.push(`%${search}%`);
+      conditions.push(`(LOWER(TITLE) LIKE $${binds.length} OR LOWER(DESCRIPTION) LIKE $${binds.length})`);
     }
     if (difficulty && difficulty !== "ALL") {
-      conditions.push("UPPER(DIFFICULTY) = :difficulty");
-      binds.difficulty = difficulty;
+      binds.push(difficulty);
+      conditions.push(`UPPER(DIFFICULTY) = $${binds.length}`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -63,8 +62,8 @@ export const getProblemById = async (req, res) => {
     connection = await getConnection();
     const result = await connection.execute(
       `SELECT PROBLEM_ID, SLUG, TITLE, DIFFICULTY, CATEGORY, DESCRIPTION, STARTER_CODE, CREATED_AT
-       FROM CODING_PROBLEMS WHERE PROBLEM_ID = :problemId`,
-      { problemId }
+       FROM CODING_PROBLEMS WHERE PROBLEM_ID = $1`,
+      [problemId]
     );
 
     if (result.rows.length === 0) {
@@ -121,28 +120,26 @@ export const createProblem = async (req, res) => {
     connection = await getConnection();
     const result = await connection.execute(
       `INSERT INTO CODING_PROBLEMS (SLUG, TITLE, DIFFICULTY, CATEGORY, DESCRIPTION, STARTER_CODE, TEST_CASES)
-       VALUES (:slug, :title, :difficulty, :category, :description, :starterCode, :testCases)
-       RETURNING PROBLEM_ID INTO :problemId`,
-      {
-        slug: finalSlug,
-        title: title.trim(),
-        difficulty: normDiff,
-        category: String(category).trim().toUpperCase().slice(0, 60) || "ALGORITHMS",
-        description: description.trim(),
-        starterCode: String(starterCode),
-        testCases: serializedCases,
-        problemId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-      },
-      { autoCommit: true }
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING PROBLEM_ID`,
+      [
+        finalSlug,
+        title.trim(),
+        normDiff,
+        String(category).trim().toUpperCase().slice(0, 60) || "ALGORITHMS",
+        description.trim(),
+        String(starterCode),
+        serializedCases,
+      ]
     );
 
     return res.status(201).json({
       success: true,
       message: "Coding problem created.",
-      problemId: result.outBinds.problemId[0],
+      problemId: result.rows[0][0],
     });
   } catch (err) {
-    if (err.errorNum === 1) {
+    if (err.code === "23505") {
       return res.status(409).json({ success: false, message: "Problem slug already exists." });
     }
     console.error("Create problem error:", err.message);
@@ -164,8 +161,8 @@ export const runProblemCode = async (req, res) => {
 
     connection = await getConnection();
     const result = await connection.execute(
-      `SELECT SLUG, TEST_CASES FROM CODING_PROBLEMS WHERE PROBLEM_ID = :problemId`,
-      { problemId }
+      `SELECT SLUG, TEST_CASES FROM CODING_PROBLEMS WHERE PROBLEM_ID = $1`,
+      [problemId]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, message: "Problem not found." });
