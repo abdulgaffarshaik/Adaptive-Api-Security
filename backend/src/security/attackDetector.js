@@ -1,5 +1,22 @@
+import jwt from "jsonwebtoken";
 import { getClientIp } from "../logging/logger.js";
 import { logSecurityEvent } from "../services/securityEventService.js";
+
+const resolveUserId = (req) => {
+  if (req.user?.userId) return req.user.userId;
+  const auth = req.headers.authorization;
+  const token = auth && auth.startsWith("Bearer ") ? auth.split(" ")[1] : null;
+  if (!token || !process.env.JWT_SECRET) return null;
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      issuer: "adaptive-api-security",
+      audience: "adaptive-api-client",
+    });
+    return decoded?.userId || null;
+  } catch {
+    return null;
+  }
+};
 
 const SQLI_PATTERNS = [
   /(\bunion\s+(all\s+)?select\b)/i,
@@ -59,7 +76,7 @@ export const attackDetectionMiddleware = async (req, res, next) => {
 
   const sourceIp = getClientIp(req);
   await logSecurityEvent({
-    userId: req.user?.userId || null,
+    userId: resolveUserId(req),
     eventType: threat.type,
     severity: threat.severity,
     requestMethod: req.method,
