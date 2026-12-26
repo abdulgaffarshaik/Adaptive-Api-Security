@@ -208,6 +208,12 @@ function AuthView({
           setConfirmPassword("");
         }
       }
+    } catch (err) {
+      setError(
+        err?.message === "Failed to fetch"
+          ? "Cannot reach backend server. Ensure backend is running (or update VITE_API_URL on Render)."
+          : err?.message || "Request failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -410,6 +416,12 @@ function ForcePasswordChangeView({ token, onPasswordChanged, onSessionTerminated
         return;
       }
       onPasswordChanged(res.data.token, res.data.user);
+    } catch (err) {
+      setError(
+        err?.message === "Failed to fetch"
+          ? "Cannot reach backend server. Ensure backend is running (or update VITE_API_URL on Render)."
+          : err?.message || "Request failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
