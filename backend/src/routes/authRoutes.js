@@ -1,6 +1,7 @@
 import express from "express";
 import {
   loginUser,
+  googleLogin,
   changePassword,
   forgotPassword,
   resetPasswordWithOtp,
@@ -14,6 +15,7 @@ const router = express.Router();
 
 router.post("/register", massAssignmentGuard, createUser);
 router.post("/login", loginUser);
+router.post("/google", googleLogin);
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password", resetPasswordWithOtp);
 router.post("/change-password", authenticateToken, changePassword);

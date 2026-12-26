@@ -458,3 +458,149 @@ export const resetPasswordWithOtp = async (req, res) => {
     if (connection) await connection.close();
   }
 };
+
+export const googleLogin = async (req, res) => {
+  let connection;
+  const sourceIp = getClientIp(req);
+
+  try {
+    const credential = typeof req.body?.credential === "string" ? req.body.credential.trim() : "";
+    if (!credential) {
+      return res.status(400).json({ success: false, message: "Google credential token is required." });
+    }
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({ success: false, message: "Authentication service is not configured." });
+    }
+
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    );
+    const payload = await verifyRes.json().catch(() => ({}));
+    if (!verifyRes.ok || !payload.email) {
+      return res.status(401).json({ success: false, message: "Invalid Google authentication token." });
+    }
+    if (payload.email_verified !== true && payload.email_verified !== "true") {
+      return res.status(401).json({ success: false, message: "Google email is not verified." });
+    }
+
+    const expectedClientId = process.env.GOOGLE_CLIENT_ID;
+    if (expectedClientId && payload.aud !== expectedClientId) {
+      return res.status(401).json({ success: false, message: "Google token audience mismatch." });
+    }
+
+    const normalizedEmail = String(payload.email).trim().toLowerCase();
+    const displayName = String(payload.name || normalizedEmail.split("@")[0]).trim().slice(0, 120);
+
+    connection = await getConnection();
+    const existing = await connection.execute(
+      `SELECT USER_ID, USERNAME, EMAIL, ROLE, ACCOUNT_STATUS, LOCKED_UNTIL, TOKEN_VERSION, MUST_CHANGE_PASSWORD
+       FROM APP_USERS
+       WHERE LOWER(EMAIL) = LOWER($1)`,
+      [normalizedEmail]
+    );
+
+    let userId;
+    let username;
+    let role = "user";
+    let tokenVersion = 1;
+    let mustChangePassword = 0;
+
+    if (existing.rows.length === 0) {
+      let baseUsername = normalizedEmail
+        .split("@")[0]
+        .replace(/[^a-zA-Z0-9_]/g, "")
+        .slice(0, 32);
+      if (baseUsername.length < 3) baseUsername = `user_${crypto.randomBytes(2).toString("hex")}`;
+
+      const unameCheck = await connection.execute(
+        `SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER($1)`,
+        [baseUsername]
+      );
+      username =
+        unameCheck.rows.length > 0
+          ? `${baseUsername}_${crypto.randomBytes(2).toString("hex")}`
+          : baseUsername;
+
+      const randomHash = await bcrypt.hash(crypto.randomBytes(24).toString("hex"), 12);
+      const ins = await connection.execute(
+        `INSERT INTO APP_USERS (USERNAME, EMAIL, PASSWORD_HASH, ROLE, ACCOUNT_STATUS)
+         VALUES ($1, $2, $3, 'user', 'active')
+         RETURNING USER_ID`,
+        [username, normalizedEmail, randomHash]
+      );
+      userId = ins.rows[0][0];
+
+      await connection.execute(
+        `INSERT INTO USER_PROFILES (USER_ID, FULL_NAME, BIO)
+         VALUES ($1, $2, $3)`,
+        [userId, displayName, "Signed in with Google"]
+      );
+    } else {
+      let accountStatus;
+      let lockedUntil;
+      [userId, username, , role, accountStatus, lockedUntil, tokenVersion, mustChangePassword] =
+        existing.rows[0];
+
+      let effectiveStatus = String(accountStatus).toLowerCase();
+      if (effectiveStatus === "locked" && lockedUntil && new Date(lockedUntil) <= new Date()) {
+        await connection.execute(
+          `UPDATE APP_USERS
+           SET ACCOUNT_STATUS = 'active', FAILED_LOGIN_ATTEMPTS = 0, LOCKED_UNTIL = NULL
+           WHERE USER_ID = $1`,
+          [userId]
+        );
+        effectiveStatus = "active";
+      }
+
+      if (effectiveStatus === "locked") {
+        return res.status(423).json({
+          success: false,
+          code: "ACCOUNT_LOCKED",
+          message: "This account is temporarily locked due to suspicious login attempts.",
+        });
+      }
+      if (effectiveStatus !== "active") {
+        return res.status(403).json({
+          success: false,
+          message: "This account is suspended or inactive. Contact an administrator.",
+        });
+      }
+    }
+
+    const token = signUserToken({
+      userId,
+      username,
+      role,
+      tokenVersion: Number(tokenVersion),
+    });
+
+    await logSecurityEvent({
+      userId,
+      eventType: "GOOGLE_LOGIN_SUCCESS",
+      severity: "LOW",
+      requestMethod: req.method,
+      requestPath: req.originalUrl,
+      sourceIp,
+      description: `User ${username} signed in via Google OAuth.`,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Google Sign-In successful.",
+      token,
+      mustChangePassword: Number(mustChangePassword) === 1,
+      user: {
+        userId,
+        username,
+        email: normalizedEmail,
+        role,
+        mustChangePassword: Number(mustChangePassword) === 1,
+      },
+    });
+  } catch (err) {
+    console.error("Google login error:", err.message);
+    return res.status(500).json({ success: false, message: "Google Sign-In failed." });
+  } finally {
+    if (connection) await connection.close();
+  }
+};
