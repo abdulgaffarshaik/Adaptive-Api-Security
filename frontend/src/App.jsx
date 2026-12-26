@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "./api";
+import { isFirebaseConfigured, signInWithFirebaseGoogle } from "./firebase";
 import UserWorkspace from "./components/UserWorkspace";
 import AdminSocDashboard from "./components/AdminSocDashboard";
 import "./App.css";
@@ -132,61 +133,27 @@ function AuthView({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
-  const googleBtnRef = useRef(null);
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
-  useEffect(() => {
-    if (!googleClientId || mode === "forgot") return;
-
-    let cancelled = false;
-    const renderGoogleButton = () => {
-      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return false;
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response) => {
-          if (!response?.credential) return;
-          setError("");
-          setLoading(true);
-          try {
-            const res = await apiRequest("/auth/google", {
-              method: "POST",
-              body: { credential: response.credential },
-            });
-            if (!res.ok) {
-              setError(res.data.message || "Google Sign-In failed.");
-              return;
-            }
-            onLoginSuccess(res.data.token, res.data.user);
-          } catch (err) {
-            setError(err?.message || "Google Sign-In failed.");
-          } finally {
-            setLoading(false);
-          }
-        },
+  const handleFirebaseGoogleLogin = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const idToken = await signInWithFirebaseGoogle();
+      const res = await apiRequest("/auth/firebase", {
+        method: "POST",
+        body: { idToken },
       });
-      googleBtnRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "filled_black",
-        size: "large",
-        width: 340,
-        text: mode === "register" ? "signup_with" : "continue_with",
-      });
-      return true;
-    };
-
-    if (!renderGoogleButton()) {
-      const timer = setInterval(() => {
-        if (renderGoogleButton()) clearInterval(timer);
-      }, 250);
-      return () => {
-        cancelled = true;
-        clearInterval(timer);
-      };
+      if (!res.ok) {
+        setError(res.data.message || "Firebase Google Sign-In failed.");
+        return;
+      }
+      onLoginSuccess(res.data.token, res.data.user);
+    } catch (err) {
+      setError(err?.message || "Firebase Google Sign-In failed.");
+    } finally {
+      setLoading(false);
     }
-    return () => {
-      cancelled = true;
-    };
-  }, [googleClientId, mode, onLoginSuccess]);
+  };
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -425,8 +392,16 @@ function AuthView({
             <div style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--muted)", marginBottom: 10 }}>
               — OR —
             </div>
-            {googleClientId ? (
-              <div ref={googleBtnRef} style={{ display: "flex", justifyContent: "center" }} />
+            {isFirebaseConfigured ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ width: "100%" }}
+                disabled={loading}
+                onClick={handleFirebaseGoogleLogin}
+              >
+                Continue with Google (Firebase)
+              </button>
             ) : (
               <div
                 style={{
@@ -438,7 +413,7 @@ function AuthView({
                   padding: "8px 10px",
                 }}
               >
-                Add <span className="mono">VITE_GOOGLE_CLIENT_ID</span> in <span className="mono">frontend/.env</span> to enable Continue with Google.
+                Add <span className="mono">VITE_FIREBASE_*</span> keys in <span className="mono">frontend/.env</span> to enable Firebase Google Sign-In.
               </div>
             )}
           </div>

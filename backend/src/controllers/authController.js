@@ -459,33 +459,65 @@ export const resetPasswordWithOtp = async (req, res) => {
   }
 };
 
-export const googleLogin = async (req, res) => {
+let cachedFirebaseCerts = { certs: null, expiresAt: 0 };
+
+const getFirebasePublicCerts = async () => {
+  if (cachedFirebaseCerts.certs && Date.now() < cachedFirebaseCerts.expiresAt) {
+    return cachedFirebaseCerts.certs;
+  }
+  const res = await fetch(
+    "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
+  );
+  if (!res.ok) throw new Error("Failed to fetch Firebase public certificates");
+  const certs = await res.json();
+  const cacheControl = res.headers.get("cache-control") || "";
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600_000;
+  cachedFirebaseCerts = { certs, expiresAt: Date.now() + ttlMs };
+  return certs;
+};
+
+export const firebaseLogin = async (req, res) => {
   let connection;
   const sourceIp = getClientIp(req);
 
   try {
-    const credential = typeof req.body?.credential === "string" ? req.body.credential.trim() : "";
-    if (!credential) {
-      return res.status(400).json({ success: false, message: "Google credential token is required." });
+    const idToken = typeof req.body?.idToken === "string" ? req.body.idToken.trim() : "";
+    if (!idToken) {
+      return res.status(400).json({ success: false, message: "Firebase idToken is required." });
     }
     if (!process.env.JWT_SECRET) {
       return res.status(500).json({ success: false, message: "Authentication service is not configured." });
     }
 
-    const verifyRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
-    );
-    const payload = await verifyRes.json().catch(() => ({}));
-    if (!verifyRes.ok || !payload.email) {
-      return res.status(401).json({ success: false, message: "Invalid Google authentication token." });
-    }
-    if (payload.email_verified !== true && payload.email_verified !== "true") {
-      return res.status(401).json({ success: false, message: "Google email is not verified." });
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    if (!projectId) {
+      return res.status(500).json({
+        success: false,
+        message: "FIREBASE_PROJECT_ID is not configured in backend/.env.",
+      });
     }
 
-    const expectedClientId = process.env.GOOGLE_CLIENT_ID;
-    if (expectedClientId && payload.aud !== expectedClientId) {
-      return res.status(401).json({ success: false, message: "Google token audience mismatch." });
+    const decodedHeader = jwt.decode(idToken, { complete: true });
+    const kid = decodedHeader?.header?.kid;
+    if (!kid) {
+      return res.status(401).json({ success: false, message: "Invalid Firebase token header." });
+    }
+
+    const certs = await getFirebasePublicCerts();
+    const publicKey = certs[kid];
+    if (!publicKey) {
+      return res.status(401).json({ success: false, message: "Unknown Firebase signing key." });
+    }
+
+    const payload = jwt.verify(idToken, publicKey, {
+      algorithms: ["RS256"],
+      audience: projectId,
+      issuer: `https://securetoken.google.com/${projectId}`,
+    });
+
+    if (!payload.email) {
+      return res.status(401).json({ success: false, message: "Firebase token missing email." });
     }
 
     const normalizedEmail = String(payload.email).trim().toLowerCase();
@@ -576,17 +608,17 @@ export const googleLogin = async (req, res) => {
 
     await logSecurityEvent({
       userId,
-      eventType: "GOOGLE_LOGIN_SUCCESS",
+      eventType: "FIREBASE_LOGIN_SUCCESS",
       severity: "LOW",
       requestMethod: req.method,
       requestPath: req.originalUrl,
       sourceIp,
-      description: `User ${username} signed in via Google OAuth.`,
+      description: `User ${username} signed in via Firebase Google Auth.`,
     });
 
     return res.status(200).json({
       success: true,
-      message: "Google Sign-In successful.",
+      message: "Firebase Sign-In successful.",
       token,
       mustChangePassword: Number(mustChangePassword) === 1,
       user: {
@@ -598,8 +630,8 @@ export const googleLogin = async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("Google login error:", err.message);
-    return res.status(500).json({ success: false, message: "Google Sign-In failed." });
+    console.error("Firebase login error:", err.message);
+    return res.status(401).json({ success: false, message: "Firebase authentication failed." });
   } finally {
     if (connection) await connection.close();
   }
