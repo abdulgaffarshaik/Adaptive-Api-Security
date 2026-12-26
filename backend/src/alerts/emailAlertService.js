@@ -29,6 +29,7 @@ export const dispatchEmail = async ({
   text,
   category,
   recipientUserId = null,
+  forceSmtp = false,
 }) => {
   let resolvedUserId = recipientUserId;
   let mailId = null;
@@ -88,7 +89,10 @@ export const dispatchEmail = async ({
     notifyUserNewMail(resolvedUserId, record);
   }
 
-  const transporter = createTransporter();
+  const isBulkAdminAlert = category === "ADMIN_ALERT" || category === "SPLUNK_SIEM_ALERT";
+  const allowSmtp =
+    forceSmtp || !isBulkAdminAlert || process.env.SMTP_SEND_ADMIN_ALERTS === "true";
+  const transporter = allowSmtp ? createTransporter() : null;
   if (transporter) {
     try {
       await transporter.sendMail({
@@ -129,6 +133,7 @@ export const sendSecurityAlertEmail = async ({
   requestPath,
   description,
   userId,
+  forceSmtp = false,
 }) => {
   const adminEmail = process.env.ADMIN_ALERT_EMAIL || "admin@security.local";
   const subject = `[${severity}] AlgoForge SOC Alert: ${eventType}`;
@@ -152,6 +157,7 @@ export const sendSecurityAlertEmail = async ({
     subject,
     text,
     category: "ADMIN_ALERT",
+    forceSmtp,
   });
 };
 

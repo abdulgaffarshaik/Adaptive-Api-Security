@@ -376,6 +376,7 @@ export const sendTestAlertEmail = async (req, res) => {
     requestPath: "/api/admin/test-email",
     description: `Manual SMTP verification triggered by admin ${req.user.username} to ${targetEmail}.`,
     userId: req.user.userId,
+    forceSmtp: true,
   });
 
   return res.status(200).json({
