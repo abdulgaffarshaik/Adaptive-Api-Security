@@ -409,6 +409,14 @@ export const resetPasswordWithOtp = async (req, res) => {
     }
 
     connection = await getConnection();
+    const statusRes = await connection.execute(
+      `SELECT ACCOUNT_STATUS FROM APP_USERS WHERE USER_ID = :userId`,
+      { userId: entry.userId }
+    );
+    const wasLocked =
+      statusRes.rows.length > 0 &&
+      String(statusRes.rows[0][0] || "").toLowerCase() === "locked";
+
     await connection.execute(
       `UPDATE APP_USERS
        SET PASSWORD_HASH = :newHash,
@@ -422,10 +430,11 @@ export const resetPasswordWithOtp = async (req, res) => {
       { autoCommit: true }
     );
     const sourceIp = getClientIp(req);
+    const reasonFilter = wasLocked
+      ? `(LOWER(REASON) LIKE '%brute-force%' OR LOWER(REASON) LIKE '%brute_force%' OR LOWER(REASON) LIKE '%splunk alert%')`
+      : `(LOWER(REASON) LIKE '%brute-force%' OR LOWER(REASON) LIKE '%brute_force%')`;
     const delRes = await connection.execute(
-      `DELETE FROM BLOCKED_IPS
-       WHERE IP_ADDRESS = :ip
-         AND (LOWER(REASON) LIKE '%brute-force%' OR LOWER(REASON) LIKE '%brute_force%')`,
+      `DELETE FROM BLOCKED_IPS WHERE IP_ADDRESS = :ip AND ${reasonFilter}`,
       { ip: sourceIp },
       { autoCommit: true }
     );

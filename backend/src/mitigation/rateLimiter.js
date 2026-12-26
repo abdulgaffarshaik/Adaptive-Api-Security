@@ -113,6 +113,56 @@ const isInnocentActiveUserRequest = async (req) => {
   }
 };
 
+const canBypassForBruteForceRecovery = async (req, sourceIp, dbReason) => {
+  if (
+    req.method !== "POST" ||
+    (req.path !== "/api/auth/forgot-password" && req.path !== "/api/auth/reset-password")
+  ) {
+    return false;
+  }
+  const reasonLower = String(dbReason || "").toLowerCase();
+  if (reasonLower.includes("brute-force") || reasonLower.includes("brute_force")) {
+    return true;
+  }
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!email) return false;
+
+  let connection;
+  try {
+    connection = await getConnection();
+    const userRes = await connection.execute(
+      `SELECT ACCOUNT_STATUS FROM APP_USERS WHERE LOWER(EMAIL) = LOWER(:email)`,
+      { email }
+    );
+    if (userRes.rows.length === 0 || String(userRes.rows[0][0]).toLowerCase() !== "locked") {
+      return false;
+    }
+    const evRes = await connection.execute(
+      `SELECT EVENT_TYPE, DESCRIPTION
+       FROM SECURITY_EVENTS
+       WHERE SOURCE_IP = :ip
+         AND EVENT_TYPE NOT IN ('SPLUNK_WEBHOOK_MITIGATION', 'HTTP_REQUEST')
+       ORDER BY EVENT_ID DESC
+       FETCH FIRST 1 ROWS ONLY`,
+      { ip: sourceIp }
+    );
+    if (evRes.rows.length === 0) return false;
+    const [lastType, lastDesc] = evRes.rows[0];
+    const typeUpper = String(lastType || "").toUpperCase();
+    const descLower = String(lastDesc || "").toLowerCase();
+    return (
+      typeUpper === "BRUTE_FORCE_DETECTED" ||
+      typeUpper === "LOCKED_ACCOUNT_LOGIN_ATTEMPT" ||
+      typeUpper === "FAILED_LOGIN" ||
+      (typeUpper === "ADAPTIVE_RISK_BLOCK" && descLower.includes("brute_force"))
+    );
+  } catch {
+    return false;
+  } finally {
+    if (connection) await connection.close();
+  }
+};
+
 export const ipBlockAndRateLimitMiddleware = async (req, res, next) => {
   const sourceIp = getClientIp(req);
 
@@ -126,18 +176,10 @@ export const ipBlockAndRateLimitMiddleware = async (req, res, next) => {
     return next();
   }
 
-  const isBruteForceRecoveryPath =
-    req.method === "POST" &&
-    (req.path === "/api/auth/forgot-password" || req.path === "/api/auth/reset-password");
-
   const dbStatus = await isIpBlockedInDb(sourceIp);
   if (dbStatus.blocked) {
-    const reasonLower = String(dbStatus.reason || "").toLowerCase();
     // Allow brute-force-locked legitimate users to self-recover via 2FA OTP reset
-    if (
-      isBruteForceRecoveryPath &&
-      (reasonLower.includes("brute-force") || reasonLower.includes("brute_force"))
-    ) {
+    if (await canBypassForBruteForceRecovery(req, sourceIp, dbStatus.reason)) {
       // Fall through to sliding-window rate limiter (still rate-limited)
     } else if (await isInnocentActiveUserRequest(req)) {
       // Do not disrupt legitimate active users sharing a NAT/localhost IP with an attacker

@@ -16,7 +16,8 @@ export const handleSplunkAlertWebhook = async (req, res) => {
   const targetEmail = result.targetEmail || null;
 
   if (sourceIp) {
-    await blockIpAddress(sourceIp, `Blocked by Splunk alert: ${alertName}`, 30);
+    const eventTag = result.eventType ? ` [${result.eventType}]` : "";
+    await blockIpAddress(sourceIp, `Blocked by Splunk alert: ${alertName}${eventTag}`, 30);
   }
 
   if (targetEmail) {
@@ -30,7 +31,7 @@ export const handleSplunkAlertWebhook = async (req, res) => {
   }
 
   await logSecurityEvent({
-    userId: result.userId ? Number(result.userId) : null,
+    userId: Number.isSafeInteger(Number(result.userId)) && Number(result.userId) > 0 ? Number(result.userId) : null,
     eventType: "SPLUNK_WEBHOOK_MITIGATION",
     severity: "HIGH",
     requestMethod: "POST",
