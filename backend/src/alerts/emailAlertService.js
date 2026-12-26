@@ -14,11 +14,68 @@ const createTransporter = () => {
     host: SMTP_HOST,
     port: Number(SMTP_PORT || 587),
     secure: Number(SMTP_PORT) === 465,
+    connectionTimeout: 6000,
+    greetingTimeout: 6000,
+    socketTimeout: 8000,
     auth: {
       user: SMTP_USER,
       pass: SMTP_PASS,
     },
   });
+};
+
+const sendViaHttpsWebhook = async ({ to, subject, text }) => {
+  const webhookUrl = process.env.EMAIL_WEBHOOK_URL?.trim();
+  if (!webhookUrl) return false;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to, subject, text }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Webhook HTTP ${res.status}`);
+    }
+    return true;
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+const sendViaBrevo = async ({ to, subject, text }) => {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  if (!apiKey) return false;
+
+  const senderEmail = process.env.SMTP_USER || "security@algoforge.io";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-key": apiKey,
+      },
+      body: JSON.stringify({
+        sender: { name: "AlgoForge Security", email: senderEmail },
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(`Brevo HTTP ${res.status}: ${errBody}`);
+    }
+    return true;
+  } finally {
+    clearTimeout(timeout);
+  }
 };
 
 export const dispatchEmail = async ({
@@ -89,17 +146,31 @@ export const dispatchEmail = async ({
   const isBulkAdminAlert = category === "ADMIN_ALERT" || category === "SPLUNK_SIEM_ALERT";
   const allowSmtp =
     forceSmtp || !isBulkAdminAlert || process.env.SMTP_SEND_ADMIN_ALERTS === "true";
-  const transporter = allowSmtp ? createTransporter() : null;
-  if (transporter) {
+
+  if (allowSmtp) {
     try {
-      await transporter.sendMail({
-        from: process.env.SMTP_FROM || process.env.SMTP_USER,
-        to,
-        subject,
-        text,
-      });
-      record.deliveredViaSmtp = true;
-      logger.info("email_alert_sent", { logCategory: "EMAIL_ALERT", ...record });
+      if (await sendViaHttpsWebhook({ to, subject, text })) {
+        record.deliveredViaSmtp = true;
+      } else if (await sendViaBrevo({ to, subject, text })) {
+        record.deliveredViaSmtp = true;
+      } else {
+        const transporter = createTransporter();
+        if (transporter) {
+          await transporter.sendMail({
+            from: process.env.SMTP_FROM || process.env.SMTP_USER,
+            to,
+            subject,
+            text,
+          });
+          record.deliveredViaSmtp = true;
+        }
+      }
+
+      if (record.deliveredViaSmtp) {
+        logger.info("email_alert_sent", { logCategory: "EMAIL_ALERT", ...record });
+      } else {
+        logger.info("company_mail_delivered", { logCategory: "EMAIL_ALERT", ...record });
+      }
     } catch (err) {
       logger.error("email_alert_failed", {
         logCategory: "EMAIL_ALERT",
