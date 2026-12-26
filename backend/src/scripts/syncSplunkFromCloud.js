@@ -4,8 +4,8 @@ import path from "path";
 const CLOUD_API_URL = (
   process.env.CLOUD_API_URL || "https://adaptive-api-security-backend.onrender.com/api"
 ).replace(/\/$/, "");
-const SYNC_USER = process.env.SPLUNK_SYNC_USER || "secadmin";
-const SYNC_PASS = process.env.SPLUNK_SYNC_PASS || "SecAdmin@2026!";
+const SYNC_EMAIL = process.env.SPLUNK_SYNC_EMAIL || "admin@security.local";
+const SYNC_PASS = process.env.SPLUNK_SYNC_PASS || "AdminSecurity@2026";
 const POLL_INTERVAL_MS = 5000;
 
 const logDir = path.resolve(process.cwd(), "logs");
@@ -39,7 +39,7 @@ const loginAdmin = async () => {
   const res = await fetch(`${CLOUD_API_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: SYNC_USER, password: SYNC_PASS }),
+    body: JSON.stringify({ email: SYNC_EMAIL, password: SYNC_PASS }),
   });
   const data = await res.json();
   if (!res.ok || !data.token) {
@@ -102,13 +102,17 @@ const syncOnce = async () => {
 console.log(`[Splunk Sync] Connecting to ${CLOUD_API_URL} ...`);
 console.log(`[Splunk Sync] Writing live events to ${logFile}`);
 
+const runOnce = process.argv.includes("--once");
+
 const runLoop = async () => {
   try {
     await syncOnce();
   } catch (err) {
     console.error(`[Splunk Sync] Error: ${err.message}`);
   } finally {
-    setTimeout(runLoop, POLL_INTERVAL_MS);
+    if (!runOnce) {
+      setTimeout(runLoop, POLL_INTERVAL_MS);
+    }
   }
 };
 
