@@ -6,7 +6,8 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node --watch src/server.js",
-    "unblock": "node src/scripts/unblockAll.js"
+    "unblock": "node src/scripts/unblockAll.js",
+    "splunk-sync": "node src/scripts/syncSplunkFromCloud.js"
   },
   "keywords": [],
   "author": "",
