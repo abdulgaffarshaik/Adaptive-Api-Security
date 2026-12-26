@@ -126,17 +126,29 @@ export const ipBlockAndRateLimitMiddleware = async (req, res, next) => {
     return next();
   }
 
+  const isBruteForceRecoveryPath =
+    req.method === "POST" &&
+    (req.path === "/api/auth/forgot-password" || req.path === "/api/auth/reset-password");
+
   const dbStatus = await isIpBlockedInDb(sourceIp);
   if (dbStatus.blocked) {
-    // Do not disrupt legitimate active users sharing a NAT/localhost IP with an attacker
-    if (await isInnocentActiveUserRequest(req)) {
+    const reasonLower = String(dbStatus.reason || "").toLowerCase();
+    // Allow brute-force-locked legitimate users to self-recover via 2FA OTP reset
+    if (
+      isBruteForceRecoveryPath &&
+      (reasonLower.includes("brute-force") || reasonLower.includes("brute_force"))
+    ) {
+      // Fall through to sliding-window rate limiter (still rate-limited)
+    } else if (await isInnocentActiveUserRequest(req)) {
+      // Do not disrupt legitimate active users sharing a NAT/localhost IP with an attacker
       return next();
+    } else {
+      return res.status(403).json({
+        success: false,
+        code: "IP_BLOCKED",
+        message: `Access denied. Your IP (${sourceIp}) is temporarily blocked: ${dbStatus.reason}`,
+      });
     }
-    return res.status(403).json({
-      success: false,
-      code: "IP_BLOCKED",
-      message: `Access denied. Your IP (${sourceIp}) is temporarily blocked: ${dbStatus.reason}`,
-    });
   }
 
   const now = Date.now();

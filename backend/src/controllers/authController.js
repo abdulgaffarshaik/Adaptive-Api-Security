@@ -3,7 +3,8 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { getConnection } from "../config/db.js";
 import { getClientIp } from "../logging/logger.js";
-import { blockIpAddress } from "../mitigation/rateLimiter.js";
+import { blockIpAddress, resetRateLimitForIp } from "../mitigation/rateLimiter.js";
+import { resetIpBehaviorRisk } from "../security/behaviorEngine.js";
 import { sendForgotPasswordEmail } from "../alerts/emailAlertService.js";
 import { logSecurityEvent } from "../services/securityEventService.js";
 import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "../utils/passwordValidator.js";
@@ -420,6 +421,18 @@ export const resetPasswordWithOtp = async (req, res) => {
       { newHash: entry.newHash, userId: entry.userId },
       { autoCommit: true }
     );
+    const sourceIp = getClientIp(req);
+    const delRes = await connection.execute(
+      `DELETE FROM BLOCKED_IPS
+       WHERE IP_ADDRESS = :ip
+         AND (LOWER(REASON) LIKE '%brute-force%' OR LOWER(REASON) LIKE '%brute_force%')`,
+      { ip: sourceIp },
+      { autoCommit: true }
+    );
+    resetRateLimitForIp(sourceIp);
+    if ((delRes.rowsAffected || 0) > 0) {
+      await resetIpBehaviorRisk(sourceIp);
+    }
     resetOtpStore.delete(email);
 
     await logSecurityEvent({
@@ -428,8 +441,8 @@ export const resetPasswordWithOtp = async (req, res) => {
       severity: "LOW",
       requestMethod: req.method,
       requestPath: req.originalUrl,
-      sourceIp: getClientIp(req),
-      description: `User ${entry.username} verified 2FA code and updated password.`,
+      sourceIp,
+      description: `User ${entry.username} verified 2FA code, unlocked account, and updated password.`,
     });
 
     return res.status(200).json({
