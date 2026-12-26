@@ -396,11 +396,35 @@ function AuthView({
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ width: "100%" }}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 10,
+                }}
                 disabled={loading}
                 onClick={handleFirebaseGoogleLogin}
               >
-                Continue with Google (Firebase)
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M12 10.2v3.9h5.5c-.24 1.26-.96 2.33-2.04 3.04l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.41-.19-2.02H12z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 22c2.75 0 5.06-.91 6.75-2.46l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64A10 10 0 0 0 12 22z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M6.3 13.76A5.99 5.99 0 0 1 5.98 12c0-.61.11-1.21.32-1.76V7.6H2.89A10 10 0 0 0 2 12c0 1.61.39 3.14 1.09 4.4l3.21-2.64z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M12 6.04c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 3 14.74 2 12 2A10 10 0 0 0 2.89 7.6l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2z"
+                  />
+                </svg>
+                <span>Continue with Google</span>
               </button>
             ) : (
               <div
