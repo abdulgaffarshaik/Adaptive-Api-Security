@@ -116,10 +116,11 @@ const isInnocentActiveUserRequest = async (req) => {
 export const ipBlockAndRateLimitMiddleware = async (req, res, next) => {
   const sourceIp = getClientIp(req);
 
-  // Skip health check, admin routes, and admin login so admins can always sign in & unblock IPs
+  // Skip health check, admin routes, Splunk integrations, and admin login
   if (
     req.path === "/api/health" ||
     req.path.startsWith("/api/admin") ||
+    req.path.startsWith("/api/integrations") ||
     (await isAdminLoginAttempt(req))
   ) {
     return next();

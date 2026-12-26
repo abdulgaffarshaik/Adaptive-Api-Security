@@ -48,6 +48,29 @@ export const logger = winston.createLogger({
   ],
 });
 
+export const sendToSplunkHec = (eventPayload) => {
+  const hecUrl = process.env.SPLUNK_HEC_URL;
+  const hecToken = process.env.SPLUNK_HEC_TOKEN;
+  if (!hecUrl || !hecToken) return;
+
+  fetch(hecUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Splunk ${hecToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      time: Math.floor(Date.now() / 1000),
+      host: process.env.SPLUNK_HOST || "adaptive-api-backend",
+      sourcetype: "_json",
+      index: process.env.SPLUNK_INDEX || "adaptive_api_security",
+      event: eventPayload,
+    }),
+  }).catch((err) => {
+    console.error("Splunk HEC forward error:", err.message);
+  });
+};
+
 export const createTelemetryMiddleware = (logSecurityEventFn) => (req, res, next) => {
   const start = Date.now();
   res.on("finish", () => {
@@ -66,6 +89,7 @@ export const createTelemetryMiddleware = (logSecurityEventFn) => (req, res, next
     };
 
     logger.info("api_request", telemetry);
+    sendToSplunkHec(telemetry);
 
     if (!req.originalUrl.startsWith("/api/admin/stream") && !req.originalUrl.startsWith("/api/auth/stream")) {
       broadcastToAdmins("http_telemetry", telemetry);

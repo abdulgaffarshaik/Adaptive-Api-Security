@@ -1,8 +1,8 @@
 import oracledb from "oracledb";
 const dbconfig = {
-  user: "adaptive_api",
-  password: "SecurityMonitoring@2026",
-  connectString: "localhost:1521/XEPDB1",
+  user: process.env.ORACLE_USER || "adaptive_api",
+  password: process.env.ORACLE_PASSWORD || "SecurityMonitoring@2026",
+  connectString: process.env.ORACLE_CONNECT_STRING || "localhost:1521/XEPDB1",
 };
 
 let pool;

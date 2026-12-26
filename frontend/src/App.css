@@ -102,6 +102,48 @@
   border-left: 3px solid var(--primary);
 }
 
+.sample-cases {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.sample-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.78rem;
+  margin-top: 4px;
+}
+
+.console-panel {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+}
+
+.case-result {
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.case-result.pass {
+  border-left: 3px solid var(--success);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.case-result.fail {
+  border-left: 3px solid var(--danger);
+  background: rgba(239, 68, 68, 0.08);
+}
+
 .pill {
   padding: 5px 12px;
   border-radius: 999px;

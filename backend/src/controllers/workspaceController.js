@@ -1,6 +1,7 @@
 import oracledb from "oracledb";
 import { getConnection } from "../config/db.js";
 import { getClientIp } from "../logging/logger.js";
+import { evaluateJavaScriptSolution, parseTestCases } from "../services/codeRunnerService.js";
 import { logSecurityEvent } from "../services/securityEventService.js";
 
 const checkUsernameAccess = async (req, res, targetUsername) => {
@@ -171,16 +172,28 @@ export const createUserSubmission = async (req, res) => {
     const allowed = await checkUsernameAccess(req, res, targetUsername);
     if (!allowed) return;
 
-    const { problemId, language = "javascript", code, status = "ACCEPTED", notes = "" } = req.body;
+    const { problemId, language = "javascript", code, notes = "" } = req.body;
     if (!problemId || typeof code !== "string" || !code.trim()) {
       return res.status(400).json({ success: false, message: "problemId and code are required." });
     }
 
-    const normStatus = ["ACCEPTED", "WRONG_ANSWER", "DRAFT"].includes(String(status).toUpperCase())
-      ? String(status).toUpperCase()
-      : "ACCEPTED";
-
     connection = await getConnection();
+    const probRes = await connection.execute(
+      `SELECT SLUG, TEST_CASES FROM CODING_PROBLEMS WHERE PROBLEM_ID = :problemId`,
+      { problemId: Number(problemId) }
+    );
+    if (probRes.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Problem ID not found. Create a coding problem first via POST /api/problems.",
+      });
+    }
+
+    const [slug, rawCases] = probRes.rows[0];
+    const testCases = parseTestCases(rawCases, slug);
+    const evaluation = evaluateJavaScriptSolution(code, testCases);
+    const dbStatus = evaluation.status === "ACCEPTED" ? "ACCEPTED" : "WRONG_ANSWER";
+
     const userRes = await connection.execute(
       `SELECT USER_ID FROM APP_USERS WHERE LOWER(USERNAME) = LOWER(:username)`,
       { username: targetUsername }
@@ -199,7 +212,7 @@ export const createUserSubmission = async (req, res) => {
         problemId: Number(problemId),
         language: String(language).trim().toLowerCase().slice(0, 30),
         code: code.trim(),
-        status: normStatus,
+        status: dbStatus,
         notes: typeof notes === "string" ? notes.trim().slice(0, 500) : "",
         submissionId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
       },
@@ -208,8 +221,12 @@ export const createUserSubmission = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Submission saved.",
+      message:
+        evaluation.status === "ACCEPTED"
+          ? `Accepted! Passed ${evaluation.passedCount}/${evaluation.totalCount} test cases.`
+          : `${evaluation.status}: Passed ${evaluation.passedCount}/${evaluation.totalCount} test cases.`,
       submissionId: result.outBinds.submissionId[0],
+      evaluation,
     });
   } catch (err) {
     if (err.errorNum === 2291) {

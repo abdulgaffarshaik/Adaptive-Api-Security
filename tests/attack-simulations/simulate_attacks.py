@@ -87,7 +87,40 @@ def main():
     status, me_res = request("GET", "/auth/me", token=victim_token)
     print(f"   -> Old token check status={status}, response={me_res}")
 
-    print("\n10. Simulating Brute-Force (5 wrong passwords) on victim account...")
+    print("\n10. Simulating Mass Assignment attempt (role=admin on registration)...")
+    mass_ip = f"198.51.100.{(suffix + 1) % 200 + 10}"
+    status, mass_res = request(
+        "POST",
+        "/users",
+        {"username": f"mass_{suffix}", "email": f"mass_{suffix}@example.com", "password": "StrongPassword@123", "role": "admin"},
+        xff=mass_ip,
+    )
+    print(f"   -> Mass Assignment status={status}, response={mass_res}")
+
+    print("\n11. Simulating BFLA privilege escalation (normal user calling admin POST /problems)...")
+    bfla_email = f"bfla_{suffix}@example.com"
+    request("POST", "/users", {"username": f"bfla_{suffix}", "email": bfla_email, "password": "StrongPassword@123"})
+    _, bfla_login = request("POST", "/auth/login", {"email": bfla_email, "password": "StrongPassword@123"})
+    bfla_ip = f"198.51.100.{(suffix + 2) % 200 + 10}"
+    status, bfla_res = request(
+        "POST",
+        "/problems",
+        {"title": "Illegal Problem", "description": "Unauthorized"},
+        token=bfla_login["token"],
+        xff=bfla_ip,
+    )
+    print(f"   -> BFLA status={status}, response={bfla_res}")
+
+    print("\n12. Simulating Splunk SIEM Webhook mitigation...")
+    webhook_ip = f"203.0.113.{(suffix + 3) % 200 + 10}"
+    status, wh_res = request(
+        "POST",
+        "/integrations/splunk-alert",
+        {"search_name": "Adaptive API Critical Threat Alert", "result": {"sourceIp": webhook_ip, "targetEmail": victim_email}},
+    )
+    print(f"   -> Splunk Webhook status={status}, response={wh_res}")
+
+    print("\n13. Simulating Brute-Force (5 wrong passwords) on victim account...")
     bf_ip = f"203.0.113.{suffix % 200 + 10}"
     for i in range(1, 6):
         st, bf = request(

@@ -19,7 +19,7 @@ function LandingPage({ onOpenAuth }) {
           <span className="hero-badge">Interactive Developer Coding Platform</span>
           <h2>Master Algorithms. Build Faster. Code Together.</h2>
           <p>
-            SomeCode gives engineers a clean, distraction-free workspace to practice
+            AlgoForge gives engineers a clean, distraction-free workspace to practice
             data structures, submit multi-language solutions, and track progress
             across curated interview tracks.
           </p>
@@ -133,14 +133,6 @@ function AuthView({
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (initialMode) {
-      setMode(initialMode);
-      setError("");
-      setNotice("");
-    }
-  }, [initialMode]);
-
   const switchMode = (nextMode) => {
     setMode(nextMode);
     setError("");
@@ -238,9 +230,9 @@ function AuthView({
         </div>
         <p style={{ color: "var(--muted)", fontSize: "0.84rem", margin: "0 0 18px" }}>
           {mode === "login"
-            ? "Access your SomeCode workspace or security console."
+            ? "Access your AlgoForge workspace or security console."
             : mode === "register"
-              ? "Join SomeCode with a strong, policy-compliant password."
+              ? "Join AlgoForge with a strong, policy-compliant password."
               : "Recover your account with a 6-digit verification code."}
         </p>
 
@@ -549,9 +541,9 @@ export default function App() {
             if (!user) navigate("/");
           }}
         >
-          <div className="brand-icon">SC</div>
+          <div className="brand-icon">AF</div>
           <div className="brand">
-            <h1>SomeCode</h1>
+            <h1>AlgoForge</h1>
             <span>Interactive Coding &amp; Developer Workspace</span>
           </div>
         </div>
@@ -598,6 +590,7 @@ export default function App() {
       {!token || !user ? (
         authMode ? (
           <AuthView
+            key={authMode}
             initialMode={authMode}
             onLoginSuccess={handleLoginSuccess}
             securityBanner={securityBanner}

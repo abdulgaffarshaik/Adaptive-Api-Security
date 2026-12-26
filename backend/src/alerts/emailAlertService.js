@@ -24,7 +24,7 @@ const createTransporter = () => {
 
 export const dispatchEmail = async ({
   to,
-  sender = "security@somecode.io",
+  sender = "security@algoforge.io",
   subject,
   text,
   category,
@@ -131,7 +131,7 @@ export const sendSecurityAlertEmail = async ({
   userId,
 }) => {
   const adminEmail = process.env.ADMIN_ALERT_EMAIL || "admin@security.local";
-  const subject = `[${severity}] SomeCode SOC Alert: ${eventType}`;
+  const subject = `[${severity}] AlgoForge SOC Alert: ${eventType}`;
   const text = [
     `Security Alert Detected`,
     `-----------------------`,
@@ -148,7 +148,7 @@ export const sendSecurityAlertEmail = async ({
 
   return dispatchEmail({
     to: adminEmail,
-    sender: "soc-monitor@somecode.io",
+    sender: "soc-monitor@algoforge.io",
     subject,
     text,
     category: "ADMIN_ALERT",
@@ -174,12 +174,12 @@ export const sendUserIncidentPasswordResetEmail = async ({
     ``,
     `Please log in using this temporary password and immediately set a new strong password (minimum 12 characters with uppercase, lowercase, number, and symbol).`,
     ``,
-    `- SomeCode Security Team`,
+    `- AlgoForge Security Team`,
   ].join("\n");
 
   return dispatchEmail({
     to: toEmail,
-    sender: "security@somecode.io",
+    sender: "security@algoforge.io",
     subject,
     text,
     category: "USER_INCIDENT_RESET",
@@ -196,7 +196,7 @@ export const sendUserTargetedWarningEmail = async ({
   const text = [
     `Hello ${username},`,
     ``,
-    `SomeCode Security Monitor detected a "${attackType}" attempt targeting your account from IP ${sourceIp || "unknown"}.`,
+    `AlgoForge Security Monitor detected a "${attackType}" attempt targeting your account from IP ${sourceIp || "unknown"}.`,
     `Immediate protective action taken:`,
     `- The attacker has been blocked and contained.`,
     `- Your active workspace session remains uninterrupted.`,
@@ -204,12 +204,12 @@ export const sendUserTargetedWarningEmail = async ({
     `Recommended action:`,
     `- Rotate your password to a new strong password from your Profile tab whenever convenient.`,
     ``,
-    `- SomeCode Security Team`,
+    `- AlgoForge Security Team`,
   ].join("\n");
 
   return dispatchEmail({
     to: toEmail,
-    sender: "security@somecode.io",
+    sender: "security@algoforge.io",
     subject,
     text,
     category: "USER_ATTACK_WARNING",
@@ -217,20 +217,20 @@ export const sendUserTargetedWarningEmail = async ({
 };
 
 export const sendForgotPasswordEmail = async ({ toEmail, username, resetCode }) => {
-  const subject = `SomeCode 2FA Verification Code for ${username}`;
+  const subject = `AlgoForge 2FA Verification Code for ${username}`;
   const text = [
     `Hello ${username},`,
     ``,
-    `You requested a password change for your SomeCode account.`,
+    `You requested a password change for your AlgoForge account.`,
     `Your 6-digit verification code is: ${resetCode}`,
     ``,
     `This code expires in 10 minutes. If you did not request this, please ignore this message.`,
-    `- SomeCode Security Team`,
+    `- AlgoForge Security Team`,
   ].join("\n");
 
   return dispatchEmail({
     to: toEmail,
-    sender: "auth@somecode.io",
+    sender: "auth@algoforge.io",
     subject,
     text,
     category: "FORGOT_PASSWORD_OTP",

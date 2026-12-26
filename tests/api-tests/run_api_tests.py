@@ -36,11 +36,12 @@ def main():
     email = f"apitest_{suffix}@example.com"
     pw = "StrongTestPass@2026"
 
-    st, res = request("POST", "/users", {"username": f"apitest_{suffix}", "email": email, "password": pw})
+    username = f"apitest_{suffix}"
+    st, res = request("POST", "/users", {"username": username, "email": email, "password": pw})
     check("User registration", st == 201 and "userId" in res, res)
     uid = res["userId"]
 
-    st, _ = request("POST", "/users", {"username": f"apitest_{suffix}", "email": email, "password": pw})
+    st, _ = request("POST", "/users", {"username": username, "email": email, "password": pw})
     check("Duplicate user rejected (409)", st == 409)
 
     st, login = request("POST", "/auth/login", {"email": email, "password": pw})
@@ -70,6 +71,38 @@ def main():
 
     st, dlt = request("DELETE", f"/records/{rid}", token=token)
     check("Delete API record", st == 200 and dlt.get("success") is True, dlt)
+
+    st, probs = request("GET", "/problems", token=token)
+    prob_list = probs.get("problems", [])
+    check("List AlgoForge coding problems (>=8)", st == 200 and len(prob_list) >= 8, probs)
+
+    two_sum = next((p for p in prob_list if p.get("slug") == "two-sum"), prob_list[0])
+    st, run_res = request(
+        "POST",
+        f"/problems/{two_sum['problemId']}/run",
+        {
+            "language": "javascript",
+            "code": "function twoSum(nums, target) { const m = new Map(); for (let i = 0; i < nums.length; i++) { const d = target - nums[i]; if (m.has(d)) return [m.get(d), i]; m.set(nums[i], i); } return []; }",
+        },
+        token=token,
+    )
+    check("Run Two Sum JS solution (ACCEPTED)", st == 200 and run_res.get("status") == "ACCEPTED", run_res)
+
+    st, sub_res = request(
+        "POST",
+        f"/u/{username}/submissions",
+        {
+            "problemId": two_sum["problemId"],
+            "language": "javascript",
+            "code": "function twoSum(nums, target) { return [0, 1]; }",
+            "status": "ACCEPTED",
+        },
+        token=token,
+    )
+    check("Create coding submission", st == 201 and sub_res.get("success") is True, sub_res)
+
+    st, inbox_res = request("GET", "/mail/inbox", token=token)
+    check("Fetch Company Mail inbox", st == 200 and "emails" in inbox_res, inbox_res)
 
     print(f"\nAll {passed} functional API tests passed.")
 

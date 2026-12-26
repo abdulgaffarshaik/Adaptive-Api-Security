@@ -1,5 +1,5 @@
 # Review 1 — Team Guide & Project Briefing Document
-**Project Title:** An Adaptive Behavioral Security Monitoring and Attack Detection for Dynamic REST APIs (*SomeCode Platform*)  
+**Project Title:** An Adaptive Behavioral Security Monitoring and Attack Detection for Dynamic REST APIs (*AlgoForge Platform*)  
 **Department:** IV B.Tech CSE (CIC) — Batch 14  
 **Review Date:** 17 December 2026  
 
@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | 1 | **Shanmuka Sai** | **Team Lead — Backend** | Express 5 REST API, JWT + `TOKEN_VERSION` auth, Winston JSON telemetry, SSE real-time streams, Adaptive Behavioral Risk Engine, Admin containment APIs |
 | 2 | **Vishnu Teja** | **Database Engineer** | Oracle Database (`XEPDB1` / `ADAPTIVE_API`), schema design, 10 normalized tables, foreign keys, check constraints, indexes, migrations |
-| 3 | **Nagesh** | **Frontend Developer** | React 19 + Vite UI (`SomeCode`), 4 switchable themes, real URL routing (`/u/:username`), 2FA-style Forgot Password, Built-in Company Mail Inbox, Admin SOC Dashboard |
+| 3 | **Nagesh** | **Frontend Developer** | React 19 + Vite UI (`AlgoForge`), 4 switchable themes, real URL routing (`/u/:username`), 2FA-style Forgot Password, Built-in Company Mail Inbox, Admin SOC Dashboard |
 | 4 | **Abdul** | **Splunk SIEM & 3 Attacks** | **BOLA**, **SQL Injection (SQLi)**, **XSS** detection + Splunk Enterprise config templates (`inputs.conf`, SPL searches, alerts, dashboard XML) |
 | 5 | **Harinandhan** | **3 Attacks & Containment** | **Brute-Force + IP Block**, **BFLA (Privilege Escalation)**, **Mass Assignment / Scraping** detection + automated containment verification |
 
@@ -23,7 +23,7 @@
 Modern dynamic REST APIs face runtime attacks (like **BOLA**, **SQLi**, **XSS**, **Brute-Force**, **BFLA**, and **Mass Assignment**) that bypass static firewalls and schema validators. Existing academic approaches rely on offline log analysis or heavy black-box ML models that introduce latency, retraining overhead, and poor explainability.
 
 ### Our Solution (*Zero-ML, Explainable, Real-Time Security*)
-We built **SomeCode**, a real **LeetCode-style coding platform** protected silently in the background by deterministic behavioral monitoring, adaptive risk scoring (`0–100`), instant containment, and structured SIEM telemetry ready for **Splunk Enterprise**.
+We built **AlgoForge**, a real **LeetCode-style coding platform** protected silently in the background by deterministic behavioral monitoring, adaptive risk scoring (`0–100`), instant containment, and structured SIEM telemetry ready for **Splunk Enterprise**.
 
 ### Tech Stack
 - **Backend:** Node.js (`v22`), Express 5, `oracledb`, `bcrypt`, `jsonwebtoken`, `winston`, `nodemailer`
@@ -76,7 +76,7 @@ Client Request
 
 ## 4. The 6 Attacks Covered
 
-| # | Attack Vector | How It Happens in SomeCode | Detection & Response |
+| # | Attack Vector | How It Happens in AlgoForge | Detection & Response |
 | :--- | :--- | :--- | :--- |
 | 1 | **BOLA** | `user105` tampers URL `/u/user105` → `/u/user104` (existing user) | `403 BOLA_BLOCKED`, `user105` suspended & kicked out, `user104` stays active + gets live warning & Company Mail |
 | 2 | **SQL Injection** | `' OR 1=1--` or `UNION SELECT` in problem search / body | `403 SQL_INJECTION_ATTEMPT` (`CRITICAL`), IP blocked, risk `+45` |
@@ -92,7 +92,7 @@ Client Request
 ## 5. Completed Part (Review 1) vs. Still Balanced Part (Review 2)
 
 ### Completed (Showing in Review 1 — 17 Dec)
-- Full **SomeCode** LeetCode-style backend API + 6 real-time attack detectors + Adaptive Risk Engine (`0–100`).
+- Full **AlgoForge** LeetCode-style backend API + 6 real-time attack detectors + Adaptive Risk Engine (`0–100`).
 - **Oracle DB** schema (all 10 tables, constraints, indexes) verified live.
 - **React Frontend** with clean public landing page (no security spoilers), **4 switchable themes** (`Midnight`, `Emerald`, `Crimson`, `Daylight`), real URL routing (`/login`, `/register`, `/forgot-password`, `/u/:username`, `/u/:username/submissions`, `/u/:username/inbox`, `/u/:username/profile`).
 - **2FA-style Forgot Password** flow (Email + New Password + Confirm Password → 6-digit OTP verification).
@@ -104,7 +104,7 @@ Client Request
 1. **Splunk Enterprise Installation & Live Integration:** Create `adaptive_api_security` index and ingest `backend/logs/security.log` continuously (`_json` sourcetype).
 2. **Splunk Correlation Searches & Alerts:** Deploy saved SPL queries & real-time alert rules in Splunk Web.
 3. **Splunk Security Dashboard:** Import `security_dashboard.xml` and capture live visualizations.
-4. **Closed-Loop Splunk Webhook Testing:** Trigger Splunk alerts → automatically call `POST /api/integrations/splunk-alert` → block IP + deliver `splunk-siem@somecode.io` alert to Company Mail.
+4. **Closed-Loop Splunk Webhook Testing:** Trigger Splunk alerts → automatically call `POST /api/integrations/splunk-alert` → block IP + deliver `splunk-siem@algoforge.io` alert to Company Mail.
 5. **Optional External Gmail SMTP:** Configure real SMTP credentials in `backend/.env` for external inbox delivery alongside Company Mail.
 6. **Final Paper & Comparative Evaluation:** Finalize detection accuracy, overhead graphs, and research paper draft.
 
@@ -131,7 +131,7 @@ Reviewers love hearing **real problems** you encountered and solved:
    - *Fix:* Added `TOKEN_VERSION` verification on every request + real-time SSE push (`session_terminated`) to kick out terminated sessions in `<100ms`.
 6. **Public Homepage Spoilers & External Gmail Dependency:**
    - *Conflict:* Showing internal defense details on the public landing page exposed our architecture, and external Gmail SMTP required app passwords during offline demos.
-   - *Fix:* Redesigned `/` as a pure coding platform (`SomeCode`) and built an internal **Company Mail Inbox (`COMPANY_EMAILS`)** in Oracle DB with real-time SSE delivery.
+   - *Fix:* Redesigned `/` as a pure coding platform (`AlgoForge`) and built an internal **Company Mail Inbox (`COMPANY_EMAILS`)** in Oracle DB with real-time SSE delivery.
 
 ---
 

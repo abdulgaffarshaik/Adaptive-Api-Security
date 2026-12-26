@@ -1,4 +1,4 @@
-# SomeCode — Adaptive Behavioral Security Monitoring & Attack Detection for Dynamic REST APIs
+# AlgoForge — Adaptive Behavioral Security Monitoring & Attack Detection for Dynamic REST APIs
 
 > A **zero-ML, SIEM-driven runtime security monitoring and automated containment framework** protecting a dynamic LeetCode-style REST API platform using **Node.js, Express 5, Oracle Database (`XEPDB1`), React 19 (Vite), Server-Sent Events (SSE), and Splunk Enterprise**.
 
@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :--- |
 | **Shanmuka Sai** | `shannu` | Team Lead — Backend | Express API, JWT + `TOKEN_VERSION`, telemetry, SSE, risk engine, containment APIs |
 | **Vishnu Teja** | `vishnu` | Database Engineer | Oracle DB (`XEPDB1`), 10 normalized tables, constraints, indexes, migrations |
-| **Nagesh** | `nagesh` | Frontend Developer | React 19 UI (`SomeCode`), 4 themes, `/u/:username` routing, Company Mail, SOC Dashboard |
+| **Nagesh** | `nagesh` | Frontend Developer | React 19 UI (`AlgoForge`), 4 themes, `/u/:username` routing, Company Mail, SOC Dashboard |
 | **Abdul** | `abdul` | Splunk SIEM & Security | **BOLA**, **SQLi**, **XSS** detection + Splunk configs & dashboards |
 | **Harinandhan** | `hari` | Security & Splunk SIEM | **Brute-Force + IP Block**, **BFLA**, **Mass Assignment** + containment testing |
 
@@ -20,9 +20,9 @@
 
 ## Key Features
 
-- **LeetCode-Style Coding Platform (`SomeCode`)**
+- **LeetCode-Style Coding Platform (`AlgoForge`)**
   - Clean developer landing page, 4 switchable themes (`Midnight`, `Emerald`, `Crimson`, `Daylight`), real URL routing (`/login`, `/register`, `/forgot-password`, `/u/:username`, `/u/:username/submissions`, `/u/:username/inbox`, `/u/:username/profile`).
-  - Problem catalog with search & difficulty filter, multi-language code editor, submission history, profile editor, and **2FA-style Forgot Password**.
+  - 8 seeded LeetCode-style problems with search & difficulty filter, sandboxed `node:vm` JS evaluation, submission history, profile editor, and **2FA-style Forgot Password**.
 - **Built-in Company Mail Inbox (`COMPANY_EMAILS`)**
   - Real-time in-app inbox delivered via SSE (`new_mail`) for security warnings, temporary password resets, 2FA OTPs, and Splunk webhook alerts — no external Gmail dependency required (optional SMTP supported via `.env`).
 - **Identity-Aware Zero-Disruption Containment**
@@ -53,7 +53,7 @@
 Adaptive-Api-Security/
 ├── backend/       # Express 5 API, middleware, risk engine, SSE, Winston JSON logs, scripts
 ├── database/      # Oracle SQL schema.sql & incremental migrations (001–004)
-├── frontend/      # React 19 + Vite UI (SomeCode Workspace + Admin SOC Dashboard)
+├── frontend/      # React 19 + Vite UI (AlgoForge Workspace + Admin SOC Dashboard)
 ├── splunk/        # Reusable Splunk configs (inputs.conf, SPL searches, alerts, dashboard XML)
 ├── tests/         # Functional API tests, attack simulation script, latency benchmark
 └── docs/          # Architecture docs, verification report, Review 1 Team Guide
@@ -81,6 +81,7 @@ cd backend
 npm install
 node src/scripts/applyMigrations.js
 node src/scripts/applyLeetcodeTables.js
+node src/scripts/seedProblems.js
 ```
 
 ### 3. Start Backend & Frontend
@@ -122,4 +123,4 @@ The backend emits standardized, application-agnostic JSON telemetry to `backend/
 1. Create index `adaptive_api_security` in Splunk Web (`http://localhost:8000`).
 2. Add `backend/logs/security.log` as a File Monitor input with `sourcetype = _json` (see `splunk/inputs/inputs.conf`).
 3. Import `splunk/dashboards/security_dashboard.xml` and saved alerts from `splunk/alerts/savedsearches.conf`.
-4. Point Splunk alert webhooks to `POST /api/integrations/splunk-alert` for closed-loop IP blocking & `splunk-siem@somecode.io` Company Mail alerts.
+4. Point Splunk alert webhooks to `POST /api/integrations/splunk-alert` for closed-loop IP blocking & `splunk-siem@algoforge.io` Company Mail alerts.

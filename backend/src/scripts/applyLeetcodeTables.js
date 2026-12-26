@@ -56,7 +56,7 @@ const run = async () => {
           MAIL_ID           NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
           RECIPIENT_USER_ID NUMBER         NULL,
           RECIPIENT_EMAIL   VARCHAR2(120)  NOT NULL,
-          SENDER_EMAIL      VARCHAR2(120)  DEFAULT 'security@somecode.io' NOT NULL,
+          SENDER_EMAIL      VARCHAR2(120)  DEFAULT 'security@algoforge.io' NOT NULL,
           CATEGORY          VARCHAR2(40)   DEFAULT 'SECURITY_ALERT' NOT NULL,
           SUBJECT           VARCHAR2(255)  NOT NULL,
           BODY              VARCHAR2(2000) NOT NULL,

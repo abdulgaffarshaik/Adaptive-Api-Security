@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import express from "express";
 import cors from "cors";
 import userRoutes from "./routes/userRoutes.js";
@@ -18,8 +20,30 @@ import { logSecurityEvent } from "./services/securityEventService.js";
 
 const app = express();
 
-app.use(cors({ origin: "http://localhost:5173" }));
+const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:5173")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
+        return cb(null, true);
+      }
+      return cb(new Error("CORS origin not allowed"));
+    },
+  })
+);
 app.use(express.json());
+
+const frontendDistPath = path.resolve(process.cwd(), "..", "frontend", "dist");
+const serveFrontend =
+  process.env.SERVE_FRONTEND === "true" && fs.existsSync(frontendDistPath);
+if (serveFrontend) {
+  app.use(express.static(frontendDistPath));
+}
+
 app.use(createTelemetryMiddleware(logSecurityEvent));
 app.use(ipBlockAndRateLimitMiddleware);
 app.use(attackDetectionMiddleware);
@@ -27,7 +51,7 @@ app.use(attackDetectionMiddleware);
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
-    message: "Adaptive API Security Monitor (SomeCode) is Running",
+    message: "Adaptive API Security Monitor (AlgoForge) is Running",
   });
 });
 
@@ -49,5 +73,14 @@ app.get("/api/auth/me", authenticateToken, (req, res) => {
     user: req.user,
   });
 });
+
+if (serveFrontend) {
+  app.use((req, res, next) => {
+    if (req.method === "GET" && !req.path.startsWith("/api")) {
+      return res.sendFile(path.join(frontendDistPath, "index.html"));
+    }
+    return next();
+  });
+}
 
 export default app;

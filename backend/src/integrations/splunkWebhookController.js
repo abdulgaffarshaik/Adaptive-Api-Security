@@ -22,7 +22,7 @@ export const handleSplunkAlertWebhook = async (req, res) => {
   if (targetEmail) {
     await dispatchEmail({
       to: targetEmail,
-      sender: "splunk-siem@somecode.io",
+      sender: "splunk-siem@algoforge.io",
       subject: `Splunk SIEM Security Alert: ${alertName}`,
       text: `Splunk SIEM detected suspicious activity (${alertName}) from IP ${sourceIp || "unknown"} targeting your account. The source IP has been blocked.`,
       category: "SPLUNK_SIEM_ALERT",

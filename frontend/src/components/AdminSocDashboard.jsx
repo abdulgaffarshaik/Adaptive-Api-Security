@@ -29,7 +29,10 @@ export default function AdminSocDashboard({ token, onSessionTerminated }) {
   }, [token, onSessionTerminated]);
 
   useEffect(() => {
-    loadData();
+    const id = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadData]);
 
   // Real-time SSE stream for instant HTTP telemetry, security events, and risk updates

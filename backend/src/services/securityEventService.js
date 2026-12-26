@@ -1,6 +1,6 @@
 import oracledb from "oracledb";
 import { getConnection } from "../config/db.js";
-import { logger } from "../logging/logger.js";
+import { logger, sendToSplunkHec } from "../logging/logger.js";
 import {
   sendSecurityAlertEmail,
   sendUserTargetedWarningEmail,
@@ -151,6 +151,7 @@ export const logSecurityEvent = async ({
   };
 
   broadcastToAdmins("security_event", logPayload);
+  sendToSplunkHec(logPayload);
 
   if (normalizedSeverity === "CRITICAL" || normalizedSeverity === "HIGH") {
     logger.error("security_event", logPayload);

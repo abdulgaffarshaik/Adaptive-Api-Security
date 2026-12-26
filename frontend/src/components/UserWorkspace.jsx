@@ -10,11 +10,7 @@ export default function UserWorkspace({
   onSessionTerminated,
 }) {
   const activeUsername = routeUsername || user.username;
-  const [activeTab, setActiveTab] = useState(routeTab || "solve");
-
-  useEffect(() => {
-    if (routeTab) setActiveTab(routeTab);
-  }, [routeTab]);
+  const activeTab = routeTab || "solve";
 
   const [workspaceError, setWorkspaceError] = useState("");
   const [profile, setProfile] = useState(null);
@@ -30,6 +26,8 @@ export default function UserWorkspace({
   const [language, setLanguage] = useState("javascript");
   const [code, setCode] = useState("");
   const [notes, setNotes] = useState("");
+  const [evalResult, setEvalResult] = useState(null);
+  const [runningCode, setRunningCode] = useState(false);
   const [submitMsg, setSubmitMsg] = useState(null);
 
   const [submissions, setSubmissions] = useState([]);
@@ -131,7 +129,10 @@ export default function UserWorkspace({
   }, [token, search, difficulty, onSessionTerminated, selectedProblem]);
 
   useEffect(() => {
-    loadWorkspace();
+    const id = setTimeout(() => {
+      void loadWorkspace();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadWorkspace]);
 
   const loadInbox = useCallback(async () => {
@@ -140,7 +141,10 @@ export default function UserWorkspace({
   }, [token, onSessionTerminated]);
 
   useEffect(() => {
-    loadInbox();
+    const id = setTimeout(() => {
+      void loadInbox();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadInbox]);
 
   const handleMarkMailRead = async (mailId) => {
@@ -157,48 +161,82 @@ export default function UserWorkspace({
   };
 
   useEffect(() => {
-    loadProblems();
+    const id = setTimeout(() => {
+      void loadProblems();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadProblems]);
 
   const handleSelectProblem = (p) => {
     setSelectedProblem(p);
-    setCode(p.starterCode || "// Write your solution here");
+    setCode(p.starterCode || "function solve(input) {\n  // Write your solution here\n}");
     setSubmitMsg(null);
+    setEvalResult(null);
+  };
+
+  const handleRunCode = async () => {
+    if (!selectedProblem) return;
+    setRunningCode(true);
+    setSubmitMsg(null);
+    try {
+      const res = await apiRequest(`/problems/${selectedProblem.problemId}/run`, {
+        method: "POST",
+        token,
+        body: { code, language },
+        onSessionTerminated,
+      });
+      if (res.ok) {
+        setEvalResult(res.data);
+      } else {
+        setSubmitMsg({
+          ok: false,
+          text: `HTTP ${res.status} (${res.data.code || "ERROR"}): ${res.data.message}`,
+        });
+      }
+    } finally {
+      setRunningCode(false);
+    }
   };
 
   const handleSubmitSolution = async (e) => {
     e.preventDefault();
     if (!selectedProblem) return;
+    setRunningCode(true);
     setSubmitMsg(null);
 
-    const res = await apiRequest(
-      `/u/${encodeURIComponent(activeUsername)}/submissions`,
-      {
-        method: "POST",
-        token,
-        body: {
-          problemId: selectedProblem.problemId,
-          language,
-          code,
-          status: "ACCEPTED",
-          notes,
-        },
-        onSessionTerminated,
-      }
-    );
+    try {
+      const res = await apiRequest(
+        `/u/${encodeURIComponent(activeUsername)}/submissions`,
+        {
+          method: "POST",
+          token,
+          body: {
+            problemId: selectedProblem.problemId,
+            language,
+            code,
+            notes,
+          },
+          onSessionTerminated,
+        }
+      );
 
-    if (res.ok) {
-      setSubmitMsg({
-        ok: true,
-        text: `Accepted! Submission #${res.data.submissionId} saved.`,
-      });
-      setNotes("");
-      loadWorkspace();
-    } else {
-      setSubmitMsg({
-        ok: false,
-        text: `HTTP ${res.status} (${res.data.code || "ERROR"}): ${res.data.message}`,
-      });
+      if (res.ok) {
+        const ev = res.data.evaluation;
+        if (ev) setEvalResult(ev);
+        setSubmitMsg({
+          ok: ev?.status === "ACCEPTED",
+          text: res.data.message,
+        });
+        setNotes("");
+        loadWorkspace();
+      } else {
+        setSubmitMsg({
+          ok: false,
+          text: `HTTP ${res.status} (${res.data.code || "ERROR"}): ${res.data.message}`,
+        });
+      }
+    } finally {
+      setRunningCode(false);
     }
   };
 
@@ -276,7 +314,6 @@ export default function UserWorkspace({
               type="button"
               className="btn btn-warning btn-sm"
               onClick={() => {
-                setActiveTab("profile");
                 onNavigate(`/u/${user.username}/profile`);
               }}
             >
@@ -311,7 +348,6 @@ export default function UserWorkspace({
             type="button"
             className={`tab-btn ${activeTab === tab ? "active" : ""}`}
             onClick={() => {
-              setActiveTab(tab);
               onNavigate(path);
             }}
           >
@@ -401,17 +437,31 @@ export default function UserWorkspace({
                   {selectedProblem.description}
                 </p>
 
-                <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+                {Array.isArray(selectedProblem.testCases) && selectedProblem.testCases.length > 0 && (
+                  <div className="sample-cases">
+                    <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--muted)", marginBottom: 6 }}>
+                      SAMPLE TEST CASES
+                    </div>
+                    {selectedProblem.testCases.slice(0, 2).map((tc, idx) => (
+                      <div key={idx} className="sample-case-row mono">
+                        <span><strong>Case {idx + 1}:</strong> Input: {JSON.stringify(tc.input)}</span>
+                        <span>→ Expected: {JSON.stringify(tc.expected)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", gap: 10, marginBottom: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
                   <div className="field" style={{ width: 160, marginBottom: 0 }}>
                     <label>Language</label>
                     <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-                      <option value="javascript">JavaScript</option>
+                      <option value="javascript">JavaScript (Node)</option>
                       <option value="python">Python</option>
                       <option value="java">Java</option>
                       <option value="cpp">C++</option>
                     </select>
                   </div>
-                  <div className="field" style={{ flex: 1, marginBottom: 0 }}>
+                  <div className="field" style={{ flex: 1, minWidth: 180, marginBottom: 0 }}>
                     <label>Submission Notes (optional)</label>
                     <input
                       value={notes}
@@ -419,6 +469,13 @@ export default function UserWorkspace({
                       placeholder="e.g. O(n) hash map solution"
                     />
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setCode(selectedProblem.starterCode || "")}
+                  >
+                    Reset
+                  </button>
                 </div>
 
                 <div className="field">
@@ -440,9 +497,52 @@ export default function UserWorkspace({
                   </div>
                 )}
 
-                <button className="btn" type="submit">
-                  Submit Solution
-                </button>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    disabled={runningCode}
+                    onClick={handleRunCode}
+                  >
+                    {runningCode ? "Running..." : "▶ Run Code"}
+                  </button>
+                  <button className="btn" type="submit" disabled={runningCode}>
+                    {runningCode ? "Evaluating..." : "Submit Solution"}
+                  </button>
+                </div>
+
+                {evalResult && (
+                  <div className="console-panel">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+                      <span
+                        className={`badge ${
+                          evalResult.status === "ACCEPTED" ? "status-active" : "sev-HIGH"
+                        }`}
+                      >
+                        {evalResult.status} ({evalResult.passedCount}/{evalResult.totalCount} Passed)
+                      </span>
+                      <span className="mono" style={{ color: "var(--muted)" }}>
+                        Runtime: {evalResult.runtimeMs} ms
+                      </span>
+                    </div>
+                    {evalResult.error && (
+                      <div className="alert alert-error" style={{ marginBottom: 8 }}>
+                        {evalResult.error}
+                      </div>
+                    )}
+                    {Array.isArray(evalResult.results) &&
+                      evalResult.results.map((r) => (
+                        <div key={r.caseNumber} className={`case-result ${r.passed ? "pass" : "fail"}`}>
+                          <div style={{ fontWeight: 700 }}>
+                            Case {r.caseNumber}: {r.passed ? "✓ Passed" : "✗ Failed"} ({r.runtimeMs || 1} ms)
+                          </div>
+                          <div className="mono" style={{ fontSize: "0.78rem", marginTop: 4 }}>
+                            Input: {JSON.stringify(r.input)} | Expected: {JSON.stringify(r.expected)} | Output: {JSON.stringify(r.actual)}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
               </form>
             ) : (
               <p style={{ color: "var(--muted)" }}>Select a problem to start coding.</p>
@@ -474,7 +574,13 @@ export default function UserWorkspace({
                     <td>{s.problemTitle || `Problem #${s.problemId}`}</td>
                     <td className="mono">{s.language}</td>
                     <td>
-                      <span className="badge status-active">{s.status}</span>
+                      <span
+                        className={`badge ${
+                          s.status === "ACCEPTED" ? "status-active" : "sev-HIGH"
+                        }`}
+                      >
+                        {s.status}
+                      </span>
                     </td>
                     <td>{s.notes || "-"}</td>
                     <td className="mono">{new Date(s.createdAt).toLocaleString()}</td>
@@ -489,7 +595,7 @@ export default function UserWorkspace({
       {activeTab === "inbox" && (
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <h3 style={{ margin: 0 }}>SomeCode Company Mail ({user.email || user.username})</h3>
+            <h3 style={{ margin: 0 }}>AlgoForge Company Mail ({user.email || user.username})</h3>
             <button className="btn btn-secondary btn-sm" onClick={loadInbox}>
               Refresh Inbox
             </button>
