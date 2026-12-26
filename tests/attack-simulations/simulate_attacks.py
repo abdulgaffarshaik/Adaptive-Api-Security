@@ -84,7 +84,7 @@ def main():
     print(f"   -> Incident reset status={status}, tempPassword={reset_res.get('temporaryPassword')}")
 
     print("\n9. Verifying victim's old active JWT is IMMEDIATELY terminated...")
-    status, me_res = request("GET", "/auth/me", token=victim_token)
+    status, me_res = request("GET", "/auth/me", token=victim_token, xff=f"198.51.100.{(suffix + 5) % 200 + 10}")
     print(f"   -> Old token check status={status}, response={me_res}")
 
     print("\n10. Simulating Mass Assignment attempt (role=admin on registration)...")
@@ -98,10 +98,10 @@ def main():
     print(f"   -> Mass Assignment status={status}, response={mass_res}")
 
     print("\n11. Simulating BFLA privilege escalation (normal user calling admin POST /problems)...")
-    bfla_email = f"bfla_{suffix}@example.com"
-    request("POST", "/users", {"username": f"bfla_{suffix}", "email": bfla_email, "password": "StrongPassword@123"})
-    _, bfla_login = request("POST", "/auth/login", {"email": bfla_email, "password": "StrongPassword@123"})
     bfla_ip = f"198.51.100.{(suffix + 2) % 200 + 10}"
+    bfla_email = f"bfla_{suffix}@example.com"
+    request("POST", "/users", {"username": f"bfla_{suffix}", "email": bfla_email, "password": "StrongPassword@123"}, xff=bfla_ip)
+    _, bfla_login = request("POST", "/auth/login", {"email": bfla_email, "password": "StrongPassword@123"}, xff=bfla_ip)
     status, bfla_res = request(
         "POST",
         "/problems",
