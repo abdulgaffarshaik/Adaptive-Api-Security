@@ -681,7 +681,7 @@ export default function AdminSocDashboard({ token, onSessionTerminated }) {
         <div className="card table-wrap">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <span style={{ color: "var(--muted)", fontSize: "0.82rem" }}>
-              Configure <span className="mono">SMTP_HOST / SMTP_USER / SMTP_PASS</span> in <span className="mono">backend/.env</span> for live inbox delivery.
+              2FA OTPs, targeted user warnings &amp; manual test alerts deliver via Gmail SMTP; bulk SOC alerts stay in-app to prevent inbox spam.
             </span>
             <button className="btn btn-sm" onClick={handleTestEmail}>
               Send Test Alert Email
